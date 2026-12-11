@@ -1,6 +1,6 @@
 # Kremnix Bench
 
-Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.2.0`, версия теста `1`. Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
+Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.2.1`, версия теста `1`. Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
 
 Окно само не закрывается. После запуска видны процессор, потоки, память, система и видеокарта. Кнопка «Старт» запускает замер и показывает ход по субтестам. Результат уходит на сервер только по кнопке «Отправить результат на kremnix.com». В ответе показываются `kx_st`, `kx_mt`, статус и ссылка `https://kremnix.com/test#r={uuid}`. Ошибки сервера — обычным русским текстом. «Повторить» начинает с того же экрана конфигурации.
 
@@ -140,7 +140,7 @@ go vet ./...
 ```
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 cd cmd/kremnix-bench
-wails build -clean -trimpath -s -skipbindings -m -nosyncgomod -tags webkit2_41 -ldflags "-s -w -X main.version=0.2.0"
+wails build -clean -trimpath -s -skipbindings -m -nosyncgomod -tags webkit2_41 -ldflags "-s -w -X main.version=0.2.1"
 ```
 
 На Windows и macOS тег `webkit2_41` не нужен: он уже задан в `wails.json` как `gui`. Готовый файл: `cmd/kremnix-bench/build/bin/Kremnix Bench` (на Windows — `.exe`, на macOS — `.app`).

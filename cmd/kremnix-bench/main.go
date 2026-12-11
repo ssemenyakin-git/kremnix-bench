@@ -21,7 +21,7 @@ import (
 
 // version is the app_version sent to the server. Release builds may
 // override it with -X main.version=...
-var version = "0.2.0"
+var version = "0.2.1"
 
 func main() {
 	args := os.Args[1:]

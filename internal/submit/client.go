@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -65,6 +66,67 @@ func Post(ctx context.Context, apiURL string, p Payload, client *http.Client) (*
 		code = "json"
 	}
 	return nil, &APIError{Status: resp.StatusCode, Code: code}
+}
+
+// BenchRecord is the public bench detail from GET /api/bench/{uuid}.
+type BenchRecord struct {
+	Kx  float64   `json:"kx"`
+	CPU *BenchCPU `json:"cpu"`
+}
+
+// BenchCPU is the catalogue entry embedded in BenchRecord.
+type BenchCPU struct {
+	Slug  string  `json:"slug"`
+	Name  string  `json:"name"`
+	Score float64 `json:"score"`
+}
+
+// GetBench loads bench details for a result uuid.
+func GetBench(ctx context.Context, apiURL, uuid string, client *http.Client) (*BenchRecord, error) {
+	if apiURL == "" {
+		apiURL = DefaultAPI
+	}
+	if _, ok := ShareURL(uuid); !ok {
+		return nil, &APIError{Code: "json"}
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	url := strings.TrimSuffix(apiURL, "/") + "/" + uuid
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		code := "json"
+		var er struct {
+			Code  string `json:"code"`
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(respBody, &er) == nil {
+			if er.Code != "" {
+				code = er.Code
+			} else if er.Error != "" {
+				code = er.Error
+			}
+		}
+		return nil, &APIError{Status: resp.StatusCode, Code: code}
+	}
+	var rec BenchRecord
+	if err := json.Unmarshal(respBody, &rec); err != nil {
+		return nil, &APIError{Status: resp.StatusCode, Code: "json"}
+	}
+	return &rec, nil
 }
 
 type serverResponse struct {

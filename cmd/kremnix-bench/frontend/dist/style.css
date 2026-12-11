@@ -52,11 +52,14 @@ button, input { font: inherit; color: inherit; }
   border-radius: 16px;
   display: grid;
   place-items: center;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  color: var(--ink);
-  background: linear-gradient(160deg, var(--copper-2), var(--copper) 55%, #b87432);
-  box-shadow: 0 8px 24px rgba(226, 161, 90, 0.28);
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(217, 74, 48, 0.32);
+}
+
+.mark svg {
+  display: block;
+  width: 52px;
+  height: 52px;
 }
 
 .word {
@@ -273,6 +276,26 @@ h2 {
 
 .server .status { margin: 0 0 10px; font-weight: 700; }
 
+.kx-total {
+  text-align: center;
+  padding: 8px 12px 14px;
+  margin-bottom: 6px;
+}
+
+.kx-total strong {
+  display: block;
+  font-size: 44px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.kx-total em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .kx {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -312,6 +335,23 @@ h2 {
 }
 
 .slug { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
+.cpu-link {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--copper-2);
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cpu-link:hover { color: var(--copper); }
 
 .actions {
   display: grid;

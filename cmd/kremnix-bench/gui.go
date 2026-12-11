@@ -223,11 +223,14 @@ func scoreView(res bench.Result) ScoreView {
 type SubmitView struct {
 	OK       bool    `json:"ok"`
 	Status   string  `json:"status"`
+	Kx       float64 `json:"kx"`
 	KxST     float64 `json:"kx_st"`
 	KxMT     float64 `json:"kx_mt"`
 	ShareURL string  `json:"share_url"`
 	Message  string  `json:"message"`
 	CPUSlug  string  `json:"cpu_slug"`
+	CPUName  string  `json:"cpu_name"`
+	CPUScore float64 `json:"cpu_score"`
 }
 
 // Submit posts the last result. It does nothing until the user calls it.
@@ -281,6 +284,18 @@ func (a *App) Submit(lang string) SubmitView {
 	if link, ok := submit.ShareURL(server.UUID); ok {
 		view.ShareURL = link
 	}
+	if server.UUID != "" {
+		if rec, err := submit.GetBench(postCtx, submit.DefaultAPI, server.UUID, nil); err == nil && rec != nil {
+			view.Kx = rec.Kx
+			if rec.CPU != nil {
+				if rec.CPU.Slug != "" {
+					view.CPUSlug = rec.CPU.Slug
+				}
+				view.CPUName = rec.CPU.Name
+				view.CPUScore = rec.CPU.Score
+			}
+		}
+	}
 	return view
 }
 
@@ -298,14 +313,26 @@ func submitFailure(lang i18n.Lang, err error) SubmitView {
 	return SubmitView{Message: i18n.F(lang, "net", err)}
 }
 
-// OpenLink opens a kremnix.com result link in the system browser.
+// OpenLink opens an allowed kremnix.com link in the system browser.
 func (a *App) OpenLink(url string) {
-	const prefix = "https://kremnix.com/test#r="
-	if a.ctx == nil || !strings.HasPrefix(url, prefix) {
+	if a.ctx == nil {
 		return
 	}
-	if _, ok := submit.ShareURL(strings.TrimPrefix(url, prefix)); !ok {
+	const sharePrefix = "https://kremnix.com/test#r="
+	if strings.HasPrefix(url, sharePrefix) {
+		if _, ok := submit.ShareURL(strings.TrimPrefix(url, sharePrefix)); ok {
+			runtime.BrowserOpenURL(a.ctx, url)
+		}
 		return
 	}
-	runtime.BrowserOpenURL(a.ctx, url)
+	const cpuPrefix = "https://kremnix.com/cpu/"
+	if strings.HasPrefix(url, cpuPrefix) {
+		slug := strings.TrimPrefix(url, cpuPrefix)
+		if strings.Contains(slug, "/") {
+			return
+		}
+		if want, ok := submit.CPUCatalogURL(slug); ok && want == url {
+			runtime.BrowserOpenURL(a.ctx, url)
+		}
+	}
 }

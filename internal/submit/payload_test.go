@@ -140,6 +140,19 @@ func localCode(t *testing.T, p Payload) string {
 	return le.Code
 }
 
+func TestCPUCatalogURL(t *testing.T) {
+	u, ok := CPUCatalogURL("ryzen-7-8745hs")
+	if !ok || u != "https://kremnix.com/cpu/ryzen-7-8745hs" {
+		t.Fatal(u, ok)
+	}
+	if _, ok := CPUCatalogURL(""); ok {
+		t.Fatal("empty slug")
+	}
+	if _, ok := CPUCatalogURL("bad/slug"); ok {
+		t.Fatal("slash")
+	}
+}
+
 func TestShareURL(t *testing.T) {
 	u, ok := ShareURL("abc-1")
 	if !ok || u != "https://kremnix.com/test#r=abc-1" {
