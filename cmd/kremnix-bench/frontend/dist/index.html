@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kremnix Bench</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">KX</span>
+        <div>
+          <div class="word">Kremnix</div>
+          <div class="product">Bench</div>
+        </div>
+      </div>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="ru" class="on">RU</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+    </header>
+
+    <section id="specs" class="card"></section>
+
+    <section id="idle" class="panel">
+      <p id="hint" class="hint"></p>
+      <button type="button" id="start" class="start">Старт</button>
+    </section>
+
+    <section id="run" class="panel" hidden>
+      <p id="phase" class="phase"></p>
+      <div class="bar" aria-hidden="true"><span id="fill"></span></div>
+      <ol id="steps" class="steps"></ol>
+    </section>
+
+    <section id="results" class="panel" hidden>
+      <h2 id="results-title"></h2>
+      <div id="rows" class="rows"></div>
+      <p id="disk-note" class="note" hidden></p>
+      <ul id="warnings" class="warnings" hidden></ul>
+      <div id="server" class="server" hidden></div>
+      <p id="error" class="error" hidden></p>
+      <div class="actions">
+        <button type="button" id="submit" class="primary"></button>
+        <button type="button" id="repeat" class="ghost"></button>
+      </div>
+    </section>
+
+    <footer>
+      <span id="ver"></span>
+      <span id="unit"></span>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

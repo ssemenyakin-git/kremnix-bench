@@ -4,6 +4,7 @@ package sysinfo
 import "runtime"
 
 // Info is what the bench payload needs besides the scores.
+// PCores, ECores and MaxMHz are zero when the OS did not report them.
 type Info struct {
 	CPUBrand string
 	Threads  int
@@ -12,21 +13,46 @@ type Info struct {
 	OS       string
 	Arch     string
 	GPU      string
+	PCores   int
+	ECores   int
+	MaxMHz   int
 }
 
 // Collect reads CPU, memory, OS and, when it is cheap, the GPU name.
+// The CPU brand is normalised to the catalogue form before it is returned.
 func Collect() Info {
-	brand := cleanText(cpuBrand(), 200)
+	raw := cpuBrand()
+	p, e, hybrid := hybridCores()
+	if !hybrid {
+		p, e = 0, 0
+	}
+	mhz, ok := cpuMaxMHz()
+	if !ok {
+		mhz = mhzFromBrand(raw)
+	}
+	if mhz < 1 || mhz > 20000 {
+		mhz = 0
+	}
 	ram := ramBytes()
 	return Info{
-		CPUBrand: brand,
+		CPUBrand: NormalizeCPUBrand(raw),
 		Threads:  Threads(),
 		RAMBytes: ram,
 		RAMGB:    RAMGB(ram),
 		OS:       OSName(runtime.GOOS),
 		Arch:     ArchName(runtime.GOARCH),
 		GPU:      cleanText(gpuName(), 160),
+		PCores:   boundCount(p),
+		ECores:   boundCount(e),
+		MaxMHz:   mhz,
 	}
+}
+
+func boundCount(n int) int {
+	if n < 1 || n > 512 {
+		return 0
+	}
+	return n
 }
 
 // Threads is the logical processor count, capped to the API range.

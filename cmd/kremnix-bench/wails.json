@@ -1,0 +1,24 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Kremnix Bench",
+  "outputfilename": "Kremnix Bench",
+  "frontend:dir": "frontend",
+  "frontend:install": "echo skip",
+  "frontend:build": "echo skip",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "wailsjsdir": "frontend/wailsjs",
+  "version": "0.2.0",
+  "author": {
+    "name": "Kremnix",
+    "email": ""
+  },
+  "info": {
+    "companyName": "Kremnix",
+    "productName": "Kremnix Bench",
+    "productVersion": "0.2.0",
+    "copyright": "Kremnix",
+    "comments": "Kremnix Bench"
+  },
+  "build:tags": "gui"
+}

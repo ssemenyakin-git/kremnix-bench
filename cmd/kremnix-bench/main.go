@@ -21,10 +21,27 @@ import (
 
 // version is the app_version sent to the server. Release builds may
 // override it with -X main.version=...
-var version = "0.1.0"
+var version = "0.2.0"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if wantCLI(args) {
+		attachParentConsole()
+		os.Exit(run(args, os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(runGUI())
+}
+
+// wantCLI reports whether this process was started as a script.
+// A double-clicked GUI launch has no arguments. macOS may pass -psn_.
+func wantCLI(args []string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, "-psn_") {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -36,6 +53,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dry := fs.Bool("dry-run", false, "")
 	api := fs.String("api", submit.DefaultAPI, "")
 	showVersion := fs.Bool("version", false, "")
+	_ = fs.Bool("cli", false, "")
 	if err := fs.Parse(args); err != nil {
 		lang := i18n.RU
 		if langFlag != nil && strings.TrimSpace(*langFlag) != "" {
@@ -89,6 +107,12 @@ func execute(lang i18n.Lang, apiURL string, dry bool, in *bufio.Reader, stdin io
 	fmt.Fprintln(stdout, i18n.F(lang, "label_ram", info.RAMGB))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_os", info.OS, info.Arch))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_gpu", gpu))
+	if info.PCores > 0 && info.ECores > 0 {
+		fmt.Fprintln(stdout, i18n.F(lang, "label_cores", info.PCores, info.ECores))
+	}
+	if info.MaxMHz > 0 {
+		fmt.Fprintln(stdout, i18n.F(lang, "label_mhz", info.MaxMHz))
+	}
 
 	cfg := bench.DefaultConfig(info.Threads, info.RAMBytes)
 	cfg.Log = func(phase string) {
@@ -109,25 +133,7 @@ func execute(lang i18n.Lang, apiURL string, dry bool, in *bufio.Reader, stdin io
 	}
 	printResults(lang, res, stdout)
 
-	payload := submit.New(submit.Input{
-		AppVersion:   version,
-		OS:           info.OS,
-		Arch:         info.Arch,
-		RAMGB:        info.RAMGB,
-		Threads:      info.Threads,
-		GPURenderer:  info.GPU,
-		CPUBrand:     info.CPUBrand,
-		ST:           res.ST,
-		MT:           res.MT,
-		Mem:          res.Mem,
-		DiskSeqRead:  diskField(res, 0),
-		DiskSeqWrite: diskField(res, 1),
-		DiskRand4k:   diskField(res, 2),
-		GPU:          extraFloat(res, "gpu"),
-		AIPP:         extraFloat(res, "ai_pp"),
-		AITG:         extraFloat(res, "ai_tg"),
-		AIModel:      res.AIModel,
-	})
+	payload := buildPayload(info, res)
 
 	if dry {
 		return printPayload(lang, payload, true, stdout, stderr)

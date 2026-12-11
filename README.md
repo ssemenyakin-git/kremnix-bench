@@ -1,8 +1,58 @@
 # Kremnix Bench
 
-Консольный замер для [kremnix.com](https://kremnix.com). Версия программы `0.1.0`, версия теста `1`. Один статический файл на систему, без подписи.
+Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.2.0`, версия теста `1`. Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
 
-Программа читает имя процессора, число потоков, объём памяти, ОС, архитектуру и, если это дёшево, имя видеокарты. Затем считает однопоточный и многопоточный балл, пропускную способность памяти и скорость диска. Результат показывается на экране и уходит на сервер только после явного согласия.
+Окно само не закрывается. После запуска видны процессор, потоки, память, система и видеокарта. Кнопка «Старт» запускает замер и показывает ход по субтестам. Результат уходит на сервер только по кнопке «Отправить результат на kremnix.com». В ответе показываются `kx_st`, `kx_mt`, статус и ссылка `https://kremnix.com/test#r={uuid}`. Ошибки сервера — обычным русским текстом. «Повторить» начинает с того же экрана конфигурации.
+
+## Скачать
+
+Нужен успешный запуск workflow **Build** в GitHub Actions (он стартует на push в `main` и на pull request).
+
+1. Откройте вкладку **Actions**.
+2. Выберите последний зелёный запуск **Build**.
+3. Откройте **Summary**.
+4. Внизу страницы блок **Artifacts**.
+
+Имена архивов:
+
+| Артефакт | Что внутри |
+|---|---|
+| `KremnixBench-windows-amd64` | `KremnixBench-windows-amd64.exe` |
+| `KremnixBench-linux-amd64` | бинарник для Linux amd64 |
+| `KremnixBench-macos-arm64` | zip с `Kremnix Bench.app` (Apple Silicon) |
+| `KremnixBench-macos-amd64` | zip с `Kremnix Bench.app` (Intel) |
+
+### Windows
+
+Скачайте exe и запустите двойным щелчком. Если SmartScreen предупредит о неподписанном файле: **«Подробнее» → «Выполнить в любом случае»**.
+
+Нужен WebView2. На Windows 11 он уже есть (идёт с Microsoft Edge). Окно консоли при обычном запуске не появляется.
+
+Консоль из терминала: `KremnixBench-windows-amd64.exe --cli`.
+
+### macOS
+
+Распакуйте zip. Файл не подписан, Gatekeeper его блокирует. В Терминале, в каталоге с приложением:
+
+```
+xattr -dr com.apple.quarantine Kremnix\ Bench.app
+```
+
+Либо: **Системные настройки → Конфиденциальность и безопасность → Всё равно открыть** (System Settings → Privacy & Security → Open Anyway). Потом откройте `Kremnix Bench.app` ещё раз.
+
+Apple Silicon — артефакт `arm64`, Intel Mac — `amd64`.
+
+### Linux
+
+Нужны GTK 3 и WebKitGTK 4.1 (на старых системах — 4.0):
+
+```
+sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0
+chmod +x KremnixBench-linux-amd64
+./KremnixBench-linux-amd64
+```
+
+Если пакета `libgtk-3-0t64` нет, поставьте `libgtk-3-0`. Консоль: `./KremnixBench-linux-amd64 --cli`.
 
 ## Шкала st и mt
 
@@ -10,7 +60,7 @@
 
 Сервер переводит сырые баллы в кремниксы делением на коэффициенты `bench.st_per_kx` и `bench.mt_per_kx`. Для приложения нужны **отдельные** коэффициенты. Подгонять цикл под браузерный тест не нужно: шкала другая, её калибруют по своим замерам.
 
-Официальные файлы собираются Go **1.22.2**. Другой компилятор может изменить скорость того же цикла и сдвинуть баллы.
+Официальные файлы собираются Go **1.22.2**. Другой компилятор может изменить скорость того же цикла и сдвинуть баллы. Окно и консоль — один и тот же цикл.
 
 ## Что измеряется
 
@@ -49,60 +99,52 @@
 
 ## Что уходит на сервер
 
-`POST https://kremnix.com/api/bench`, `Content-Type: application/json`, `source=app`, `test_version=1`. В теле: версия программы, ОС, архитектура, ОЗУ, потоки, имя видеокарты, строка процессора из ОС (`cpu_brand`, `cpu_confirmed=true`) и сырые баллы. Имени компьютера и пользователя нет. Сервер не хранит сырой IP.
+`POST https://kremnix.com/api/bench`, `Content-Type: application/json`, `source=app`, `test_version=1`. В теле: версия программы, ОС, архитектура, ОЗУ, потоки, имя видеокарты, строка процессора (`cpu_brand`, `cpu_confirmed=true`) и сырые баллы. Имени компьютера и пользователя нет. Сервер не хранит сырой IP.
+
+Перед отправкой имя процессора приводится к виду каталога: снимаются `(R)`, `(TM)`, хвост вроде `w/ Radeon 780M Graphics` и `with Radeon Graphics`, `CPU @ 3.20GHz`, `6-Core Processor` и лишние пробелы. `AMD Ryzen 7 8745HS w/ Radeon 780M Graphics` уходит как `AMD Ryzen 7 8745HS`, `Intel(R) Core(TM) Ultra 7 155H` — как `Intel Core Ultra 7 155H`.
+
+Если система смогла их прочитать, в тело добавляются `p_cores`, `e_cores` (гибридный процессор: на Windows — класс эффективности `GetLogicalProcessorInformationEx`, на macOS — `hw.perflevel0/1.physicalcpu`, на Linux — списки `cpu_core`/`cpu_atom`, тип ядра или группы максимальной частоты) и `max_mhz`. Неизвестные поля не отправляются. Сервер может их проигнорировать и сохранить.
 
 После принятия или отклонения печатается ссылка `https://kremnix.com/test#r={uuid}`.
 
 С одного адреса сервер принимает не больше 6 отправок в час (код `rate`). Коды `json`, `version`, `source`, `threads`, `st`, `mt`, `mem`, `gpu`, `disk_seq_read`, `disk_seq_write`, `disk_rand4k`, `ai_pp`, `ai_tg`, `cpu`, `size` программа объясняет в консоли. Отклонение `outlier` значит, что кремниксы ушли выше 3× или ниже 0,2× каталога.
 
-## Запуск
+## Консоль
 
-Язык по умолчанию — русский. Английский: `-lang en`.
-
-```
-kremnix-bench
-kremnix-bench -lang en
-kremnix-bench -dry-run
-kremnix-bench -api https://kremnix.com/api/bench
-```
-
-`-dry-run` печатает JSON и ничего не отправляет. Вопрос об отправке задаётся только в интерактивной консоли. Ответ: `y` / `yes` / `д` / `да`.
-
-### Windows
-
-Файл: `kremnix-bench-windows-amd64.exe`. Запуск из командной строки или двойным щелчком. Консоль переключается на UTF-8. После результата окно ждёт Enter, чтобы его можно было прочитать.
-
-Если SmartScreen предупредит о неподписанном файле: «Подробнее» → «Выполнить в любом случае».
-
-### Linux
+Любой флаг, включая `--cli`, запускает консоль вместо окна. Язык по умолчанию — русский. Английский: `--cli -lang en`.
 
 ```
-chmod +x kremnix-bench-linux-amd64
-./kremnix-bench-linux-amd64
+KremnixBench-linux-amd64 --cli
+KremnixBench-linux-amd64 --cli -lang en
+KremnixBench-linux-amd64 --cli -dry-run
+KremnixBench-linux-amd64 --cli -api https://kremnix.com/api/bench
 ```
 
-Для `arm64` имя файла `kremnix-bench-linux-arm64`. Имя процессора берётся из `/proc/cpuinfo`, память из `/proc/meminfo`, видеокарта — из `lspci -mm`, если программа есть в `PATH` (первое устройство VGA, 3D или Display).
+`-dry-run` печатает JSON и ничего не отправляет. Вопрос об отправке задаётся только в интерактивной консоли. Ответ: `y` / `yes` / `д` / `да`. В Windows консоль переключается на UTF-8. Если `--cli` открыт двойным щелчком по exe без терминала, печатать некуда: запускайте из cmd или PowerShell. После результата консольное окно Windows ждёт Enter.
 
-### macOS
-
-Файл не подписан, Gatekeeper его блокирует. При первом запуске щёлкните по файлу правой кнопкой (или с зажатым Control), выберите «Открыть», затем ещё раз «Открыть». То же можно разрешить в «Системных настройках» → «Конфиденциальность и безопасность» → «Всё равно открыть».
-
-Имя процессора — `sysctl machdep.cpu.brand_string`, память — `hw.memsize`, видеокарта — `system_profiler SPDisplaysDataType` (если команда успевает за несколько секунд).
-
-Apple Silicon: `kremnix-bench-darwin-arm64`. Intel: `kremnix-bench-darwin-amd64`.
-
-```
-chmod +x kremnix-bench-darwin-arm64
-./kremnix-bench-darwin-arm64
-```
+Имя процессора на Linux берётся из `/proc/cpuinfo`, память из `/proc/meminfo`, видеокарта — из `lspci -mm`, если программа есть в `PATH`. На macOS имя процессора — `sysctl machdep.cpu.brand_string`, память — `hw.memsize`, видеокарта — `system_profiler SPDisplaysDataType` (если команда успевает за несколько секунд).
 
 ## Сборка
 
-Нужен Go 1.22.2, `CGO_ENABLED=0`.
+Официальные баллы считаются Go **1.22.2**. Другой компилятор может сдвинуть `st` и `mt`.
+
+Короткие тесты не требуют CGO и не запускают полный прогон:
 
 ```
 go test ./...
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=0.1.0" -o kremnix-bench ./cmd/kremnix-bench
+go vet ./...
 ```
 
-GitHub Actions на каждом push и pull request гоняет короткие тесты и кладёт в артефакты файлы для `windows/amd64`, `linux/amd64`, `linux/arm64`, `darwin/arm64`, `darwin/amd64`. Подписи нет. Тесты не запускают полный двухминутный прогон.
+Окно собирает [Wails](https://wails.io) `v2.12.0` (`-tags gui`). На Linux к тегу добавляется `webkit2_41`, если стоит WebKitGTK 4.1. Зависимости для сборки: `gcc`, `pkg-config`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`.
+
+```
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+cd cmd/kremnix-bench
+wails build -clean -trimpath -s -skipbindings -m -nosyncgomod -tags webkit2_41 -ldflags "-s -w -X main.version=0.2.0"
+```
+
+На Windows и macOS тег `webkit2_41` не нужен: он уже задан в `wails.json` как `gui`. Готовый файл: `cmd/kremnix-bench/build/bin/Kremnix Bench` (на Windows — `.exe`, на macOS — `.app`).
+
+Сборка без тега `gui` (`go build ./cmd/kremnix-bench`) не содержит окна. Для неё есть `--cli`.
+
+GitHub Actions гоняет тесты и на отдельных машинах собирает окно: `windows-latest` → exe, `macos-latest` → zip с `.app` для arm64 и amd64, `ubuntu-latest` → linux amd64. Подписи нет. Артефакты лежат в Summary, как описано выше.

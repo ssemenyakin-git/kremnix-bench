@@ -156,6 +156,73 @@ func TestShareURL(t *testing.T) {
 	}
 }
 
+func TestNormalizeBrandBeforeSend(t *testing.T) {
+	p := sample()
+	p = New(Input{
+		AppVersion:  "0.1.0",
+		OS:          "Windows",
+		Arch:        "x86_64",
+		RAMGB:       32,
+		Threads:     16,
+		GPURenderer: "Radeon 780M",
+		CPUBrand:    "AMD Ryzen 7 8745HS w/ Radeon 780M Graphics",
+		ST:          1,
+		MT:          1,
+		Mem:         1,
+	})
+	if p.CPUBrand != "AMD Ryzen 7 8745HS" || !p.CPUConfirmed {
+		t.Fatal(p.CPUBrand, p.CPUConfirmed)
+	}
+	p = New(Input{
+		AppVersion: "0.1.0", OS: "Windows", Arch: "x86_64", RAMGB: 16, Threads: 16,
+		CPUBrand: "Intel(R) Core(TM) Ultra 7 155H", ST: 1, MT: 1, Mem: 1,
+	})
+	if p.CPUBrand != "Intel Core Ultra 7 155H" {
+		t.Fatal(p.CPUBrand)
+	}
+}
+
+func TestOptionalMachineFields(t *testing.T) {
+	body, err := Marshal(sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(body)
+	for _, key := range []string{`"p_cores"`, `"e_cores"`, `"max_mhz"`} {
+		if strings.Contains(s, key) {
+			t.Fatalf("%s leaked into %s", key, s)
+		}
+	}
+	in := Input{
+		AppVersion: "0.1.0", OS: "Windows", Arch: "x86_64", RAMGB: 32, Threads: 16,
+		CPUBrand: "AMD Ryzen 7 8745HS", ST: 1, MT: 1, Mem: 1,
+		PCores: 8, ECores: 8, MaxMHz: 5100,
+	}
+	got, err := Marshal(New(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(got)
+	for _, part := range []string{`"p_cores":8`, `"e_cores":8`, `"max_mhz":5100`} {
+		if !strings.Contains(text, part) {
+			t.Fatalf("missing %s in %s", part, text)
+		}
+	}
+	in.PCores = 0
+	in.ECores = -1
+	in.MaxMHz = 0
+	got, err = Marshal(New(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(got)
+	for _, key := range []string{`"p_cores"`, `"e_cores"`, `"max_mhz"`} {
+		if strings.Contains(text, key) {
+			t.Fatalf("%s present in %s", key, text)
+		}
+	}
+}
+
 func TestDefaultAPI(t *testing.T) {
 	if DefaultAPI != "https://kremnix.com/api/bench" {
 		t.Fatal(DefaultAPI)

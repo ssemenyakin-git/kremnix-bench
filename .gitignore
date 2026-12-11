@@ -2,3 +2,5 @@
 /kremnix-bench
 *.exe
 *.test
+cmd/kremnix-bench/build/bin/
+cmd/kremnix-bench/frontend/wailsjs/

@@ -64,6 +64,7 @@ var dict = map[Lang]map[string]string{
 	RU: {
 		"usage": `Использование: kremnix-bench [флаги]
 
+  --cli         консольный режим для скриптов (без флагов открывается окно)
   -lang ru|en   язык интерфейса (по умолчанию ru)
   -dry-run      показать JSON и не отправлять его
   -api URL      адрес POST вместо https://kremnix.com/api/bench
@@ -76,6 +77,8 @@ var dict = map[Lang]map[string]string{
 		"label_ram":          "Память: %d ГБ",
 		"label_os":           "Система: %s %s",
 		"label_gpu":          "Видеокарта: %s",
+		"label_cores":        "Ядра: %dP + %dE",
+		"label_mhz":          "Максимальная частота: %d МГц",
 		"gpu_unknown":        "не определена",
 		"cpu_unknown":        "не определён",
 		"phase_warmup":       "Прогрев…",
@@ -140,6 +143,7 @@ var dict = map[Lang]map[string]string{
 	EN: {
 		"usage": `Usage: kremnix-bench [flags]
 
+  --cli         console mode for scripts (no flags opens the window)
   -lang ru|en   interface language (default ru)
   -dry-run      print the JSON and do not send it
   -api URL      POST URL instead of https://kremnix.com/api/bench
@@ -152,6 +156,8 @@ var dict = map[Lang]map[string]string{
 		"label_ram":          "Memory: %d GB",
 		"label_os":           "System: %s %s",
 		"label_gpu":          "GPU: %s",
+		"label_cores":        "Cores: %dP + %dE",
+		"label_mhz":          "Max frequency: %d MHz",
 		"gpu_unknown":        "unknown",
 		"cpu_unknown":        "unknown",
 		"phase_warmup":       "Warm-up…",
