@@ -116,8 +116,17 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - name: Vet
         run: go vet -tags gui ./...
+      # macOS 26 refuses to start a Go 1.22.2 binary: the linker omits LC_UUID.
+      # The app stays on 1.22.2 (cgo uses the system linker, which adds the UUID).
+      # Only the wails CLI is built with a newer Go.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
       - name: Build arm64
         working-directory: cmd/kremnix-bench
         run: wails build -platform darwin/arm64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.2.0"
