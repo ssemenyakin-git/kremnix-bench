@@ -230,6 +230,23 @@ func MarshalIndent(p Payload) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// CPUCatalogURL returns the catalogue page for a CPU slug.
+func CPUCatalogURL(slug string) (string, bool) {
+	if slug == "" || len(slug) > 64 {
+		return "", false
+	}
+	for _, r := range slug {
+		switch {
+		case r >= 'a' && r <= 'z':
+		case r >= '0' && r <= '9':
+		case r == '-':
+		default:
+			return "", false
+		}
+	}
+	return "https://kremnix.com/cpu/" + slug, true
+}
+
 // ShareURL returns the public result link for a uuid made of hex and dashes.
 func ShareURL(uuid string) (string, bool) {
 	if uuid == "" || len(uuid) > 64 {

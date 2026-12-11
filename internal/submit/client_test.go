@@ -114,6 +114,25 @@ func TestPostBadJSON(t *testing.T) {
 	}
 }
 
+func TestGetBench(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/abc-1" {
+			t.Fatalf("%s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"kx":9.46,"cpu":{"slug":"ryzen-7-8745hs","name":"AMD Ryzen 7 8745HS","score":9.51}}`)
+	}))
+	defer srv.Close()
+
+	rec, err := GetBench(context.Background(), srv.URL, "abc-1", srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Kx != 9.46 || rec.CPU == nil || rec.CPU.Name != "AMD Ryzen 7 8745HS" || rec.CPU.Score != 9.51 {
+		t.Fatalf("%+v", rec)
+	}
+}
+
 func TestPostDoesNotSendInvalid(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -26,7 +26,8 @@
       unit: "единица счёта — кремниксы (KX)",
       kx_one: "кремниксы · один поток",
       kx_all: "кремниксы · все потоки",
-      slug: "В каталоге",
+      kx_total: "общий итог",
+      cpu_rank: "в рейтинге",
       phases: {
         warmup: "Прогрев",
         st: "Один поток",
@@ -72,7 +73,8 @@
       unit: "score unit — kremnix points (KX)",
       kx_one: "kremnix · single thread",
       kx_all: "kremnix · all threads",
-      slug: "Catalogue",
+      kx_total: "overall score",
+      cpu_rank: "in the ranking",
       phases: {
         warmup: "Warm-up",
         st: "Single thread",
@@ -230,16 +232,41 @@
       if (server.share_url) {
         link = '<button type="button" class="share" id="share">' + escapeHTML(server.share_url) + "</button>";
       }
-      var slug = server.cpu_slug ? '<p class="slug">' + escapeHTML(d.slug) + ": " + escapeHTML(server.cpu_slug) + "</p>" : "";
+      var total = "";
+      if (server.kx && Number(server.kx) > 0) {
+        total =
+          '<div class="kx-total"><strong>' + fmt(round2(server.kx)) + " KX</strong><em>— " + escapeHTML(d.kx_total) + "</em></div>";
+      }
+      var cpuLine = "";
+      var cpuSlug = server.cpu_slug || "";
+      if (cpuSlug || server.cpu_name) {
+        var cpuName = server.cpu_name || cpuSlug;
+        var cpuLabel = cpuName;
+        if (server.cpu_score && Number(server.cpu_score) > 0) {
+          cpuLabel = cpuName + " — " + fmt(round2(server.cpu_score)) + " KX " + d.cpu_rank;
+        }
+        if (cpuSlug) {
+          cpuLine = '<button type="button" class="cpu-link" id="cpu-link">' + escapeHTML(cpuLabel) + "</button>";
+        } else {
+          cpuLine = '<p class="slug">' + escapeHTML(cpuLabel) + "</p>";
+        }
+      }
       box.innerHTML =
         '<p class="status">' + escapeHTML(server.message || "") + "</p>" +
+        total +
         '<div class="kx"><div><strong>' + fmt(round2(server.kx_st)) + " KX</strong><em>" + escapeHTML(d.kx_one) + "</em></div>" +
         "<div><strong>" + fmt(round2(server.kx_mt)) + " KX</strong><em>" + escapeHTML(d.kx_all) + "</em></div></div>" +
-        link + slug;
+        link + cpuLine;
       var share = el("share");
       if (share) {
         share.addEventListener("click", function () {
           openLink(server.share_url);
+        });
+      }
+      var cpu = el("cpu-link");
+      if (cpu && cpuSlug) {
+        cpu.addEventListener("click", function () {
+          openLink("https://kremnix.com/cpu/" + cpuSlug);
         });
       }
     } else if (server && server.message) {
