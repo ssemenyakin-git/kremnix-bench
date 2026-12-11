@@ -1,0 +1,311 @@
+//go:build gui
+
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/ssemenyakin-git/kremnix-bench/internal/bench"
+	"github.com/ssemenyakin-git/kremnix-bench/internal/i18n"
+	"github.com/ssemenyakin-git/kremnix-bench/internal/submit"
+	"github.com/ssemenyakin-git/kremnix-bench/internal/sysinfo"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+// The window stays open until the user closes it. Nothing in the benchmark
+// or the upload path calls runtime.Quit.
+
+func runGUI() int {
+	app := &App{}
+	err := wails.Run(&options.App{
+		Title:     "Kremnix Bench",
+		Width:     980,
+		Height:    740,
+		MinWidth:  760,
+		MinHeight: 640,
+		AssetServer: &assetserver.Options{
+			Assets: assets,
+		},
+		BackgroundColour: &options.RGBA{R: 12, G: 14, B: 18, A: 255},
+		OnStartup:        app.startup,
+		Bind:             []interface{}{app},
+		Windows: &windows.Options{
+			Theme: windows.Dark,
+		},
+		Mac: &mac.Options{
+			Appearance: mac.NSAppearanceNameDarkAqua,
+			About: &mac.AboutInfo{
+				Title:   "Kremnix Bench",
+				Message: "Kremnix Bench " + version,
+			},
+		},
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	return 0
+}
+
+// App is the bound GUI API.
+type App struct {
+	ctx     context.Context
+	mu      sync.Mutex
+	running bool
+	sending bool
+	ready   bool
+	info    sysinfo.Info
+	res     *bench.Result
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+}
+
+// SystemView is the machine card shown before the run.
+type SystemView struct {
+	CPU     string `json:"cpu"`
+	Threads int    `json:"threads"`
+	RAMGB   int    `json:"ram_gb"`
+	OS      string `json:"os"`
+	Arch    string `json:"arch"`
+	GPU     string `json:"gpu"`
+	PCores  int    `json:"p_cores"`
+	ECores  int    `json:"e_cores"`
+	MaxMHz  int    `json:"max_mhz"`
+	Version string `json:"version"`
+}
+
+// System reads the machine once and returns it.
+func (a *App) System() SystemView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.ready {
+		a.info = sysinfo.Collect()
+		a.ready = true
+	}
+	return systemView(a.info)
+}
+
+func systemView(info sysinfo.Info) SystemView {
+	return SystemView{
+		CPU:     info.CPUBrand,
+		Threads: info.Threads,
+		RAMGB:   info.RAMGB,
+		OS:      info.OS,
+		Arch:    info.Arch,
+		GPU:     info.GPU,
+		PCores:  info.PCores,
+		ECores:  info.ECores,
+		MaxMHz:  info.MaxMHz,
+		Version: version,
+	}
+}
+
+// Progress is one subtest starting.
+type Progress struct {
+	Phase string `json:"phase"`
+	Step  int    `json:"step"`
+	Total int    `json:"total"`
+}
+
+// ScoreView is the finished run, before any upload.
+type ScoreView struct {
+	ST           int64    `json:"st"`
+	MT           int64    `json:"mt"`
+	Mem          int64    `json:"mem"`
+	DiskSeqRead  int64    `json:"disk_seq_read"`
+	DiskSeqWrite int64    `json:"disk_seq_write"`
+	DiskRand4k   int64    `json:"disk_rand4k"`
+	HasDisk      bool     `json:"has_disk"`
+	Direct       bool     `json:"direct"`
+	DiskErr      string   `json:"disk_err"`
+	Warnings     []string `json:"warnings"`
+}
+
+// RunBench starts the measurement. Progress and the result are events.
+// The call returns as soon as the run is scheduled.
+func (a *App) RunBench() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.ctx == nil {
+		return errors.New("not ready")
+	}
+	if a.running {
+		return errors.New("running")
+	}
+	if !a.ready {
+		a.info = sysinfo.Collect()
+		a.ready = true
+	}
+	a.running = true
+	a.res = nil
+	info := a.info
+	ctx := a.ctx
+	go a.measure(ctx, info)
+	return nil
+}
+
+func (a *App) measure(ctx context.Context, info sysinfo.Info) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			runtime.EventsEmit(ctx, "bench-error", map[string]string{
+				"code":   "bench_fail",
+				"detail": fmt.Sprint(rec),
+			})
+		}
+		a.mu.Lock()
+		a.running = false
+		a.mu.Unlock()
+	}()
+
+	const total = 7
+	step := 0
+	cfg := bench.DefaultConfig(info.Threads, info.RAMBytes)
+	cfg.Log = func(phase string) {
+		step++
+		runtime.EventsEmit(ctx, "progress", Progress{Phase: phase, Step: step, Total: total})
+	}
+	runCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	res, err := bench.Run(runCtx, cfg)
+	if err != nil {
+		runtime.EventsEmit(ctx, "bench-error", map[string]string{
+			"code":   "bench_fail",
+			"detail": err.Error(),
+		})
+		return
+	}
+	a.mu.Lock()
+	a.res = &res
+	a.mu.Unlock()
+	runtime.EventsEmit(ctx, "result", scoreView(res))
+}
+
+func scoreView(res bench.Result) ScoreView {
+	view := ScoreView{
+		ST:       res.ST,
+		MT:       res.MT,
+		Mem:      res.Mem,
+		DiskErr:  res.DiskErr,
+		Warnings: res.Warnings,
+	}
+	if view.Warnings == nil {
+		view.Warnings = []string{}
+	}
+	if res.Disk != nil {
+		view.HasDisk = true
+		view.Direct = res.Disk.Direct
+		view.DiskSeqRead = res.Disk.SeqRead
+		view.DiskSeqWrite = res.Disk.SeqWrite
+		view.DiskRand4k = res.Disk.Rand4K
+	}
+	return view
+}
+
+// SubmitView is the server reply, or a human-readable error.
+type SubmitView struct {
+	OK       bool    `json:"ok"`
+	Status   string  `json:"status"`
+	KxST     float64 `json:"kx_st"`
+	KxMT     float64 `json:"kx_mt"`
+	ShareURL string  `json:"share_url"`
+	Message  string  `json:"message"`
+	CPUSlug  string  `json:"cpu_slug"`
+}
+
+// Submit posts the last result. It does nothing until the user calls it.
+func (a *App) Submit(lang string) SubmitView {
+	l := i18n.Parse(lang)
+	a.mu.Lock()
+	if a.sending {
+		a.mu.Unlock()
+		return SubmitView{Message: i18n.T(l, "sending")}
+	}
+	if a.running || a.res == nil {
+		a.mu.Unlock()
+		return SubmitView{Message: i18n.T(l, "bench_fail")}
+	}
+	res := *a.res
+	info := a.info
+	a.sending = true
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.sending = false
+		a.mu.Unlock()
+	}()
+
+	payload := buildPayload(info, res)
+	postCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	server, err := submit.Post(postCtx, submit.DefaultAPI, payload, nil)
+	if err != nil {
+		return submitFailure(l, err)
+	}
+	view := SubmitView{
+		OK:      true,
+		Status:  server.Status,
+		KxST:    server.KxST,
+		KxMT:    server.KxMT,
+		CPUSlug: server.CPUSlug,
+	}
+	if server.Status == "rejected" {
+		reason := server.RejectReason
+		if reason == "outlier" {
+			reason = i18n.T(l, "outlier")
+		}
+		if reason == "" {
+			reason = "rejected"
+		}
+		view.Message = i18n.F(l, "rejected", reason)
+	} else {
+		view.Message = i18n.T(l, "accepted")
+	}
+	if link, ok := submit.ShareURL(server.UUID); ok {
+		view.ShareURL = link
+	}
+	return view
+}
+
+func submitFailure(lang i18n.Lang, err error) SubmitView {
+	if le, ok := submit.AsLocal(err); ok {
+		if le.Code == "size" {
+			return SubmitView{Message: i18n.T(lang, "local_size")}
+		}
+		return SubmitView{Message: i18n.F(lang, "local_invalid", i18n.ErrorText(lang, le.Code))}
+	}
+	var api *submit.APIError
+	if errors.As(err, &api) {
+		return SubmitView{Message: i18n.F(lang, "err_http", api.Status, i18n.ErrorText(lang, api.Code))}
+	}
+	return SubmitView{Message: i18n.F(lang, "net", err)}
+}
+
+// OpenLink opens a kremnix.com result link in the system browser.
+func (a *App) OpenLink(url string) {
+	const prefix = "https://kremnix.com/test#r="
+	if a.ctx == nil || !strings.HasPrefix(url, prefix) {
+		return
+	}
+	if _, ok := submit.ShareURL(strings.TrimPrefix(url, prefix)); !ok {
+		return
+	}
+	runtime.BrowserOpenURL(a.ctx, url)
+}

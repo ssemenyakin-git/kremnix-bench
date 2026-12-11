@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+
+	"github.com/ssemenyakin-git/kremnix-bench/internal/sysinfo"
 )
 
 const (
@@ -29,6 +31,9 @@ type Payload struct {
 	Arch         string `json:"arch"`
 	RAMGB        int    `json:"ram_gb"`
 	Threads      int    `json:"threads"`
+	PCores       *int   `json:"p_cores,omitempty"`
+	ECores       *int   `json:"e_cores,omitempty"`
+	MaxMHz       *int   `json:"max_mhz,omitempty"`
 	Browser      string `json:"browser"`
 	GPURenderer  string `json:"gpu_renderer"`
 	CPUSlug      string `json:"cpu_slug"`
@@ -58,6 +63,9 @@ type Input struct {
 	Arch         string
 	RAMGB        int
 	Threads      int
+	PCores       int
+	ECores       int
+	MaxMHz       int
 	GPURenderer  string
 	CPUBrand     string
 	ST           int64
@@ -72,9 +80,11 @@ type Input struct {
 	AIModel      string
 }
 
-// New builds a v1 app payload. cpu_confirmed is true only when the OS
-// reported a CPU brand string.
+// New builds a v1 app payload. cpu_confirmed is true only when a CPU
+// brand remains after catalogue normalisation. p_cores, e_cores and
+// max_mhz are omitted when unknown.
 func New(in Input) Payload {
+	brand := sysinfo.NormalizeCPUBrand(in.CPUBrand)
 	return Payload{
 		Source:       SourceApp,
 		TestVersion:  TestVersion,
@@ -83,11 +93,14 @@ func New(in Input) Payload {
 		Arch:         in.Arch,
 		RAMGB:        in.RAMGB,
 		Threads:      in.Threads,
+		PCores:       positivePtr(in.PCores),
+		ECores:       positivePtr(in.ECores),
+		MaxMHz:       positivePtr(in.MaxMHz),
 		Browser:      "",
 		GPURenderer:  in.GPURenderer,
 		CPUSlug:      "",
-		CPUBrand:     in.CPUBrand,
-		CPUConfirmed: in.CPUBrand != "",
+		CPUBrand:     brand,
+		CPUConfirmed: brand != "",
 		AIModel:      in.AIModel,
 		Raw: Raw{
 			ST:           in.ST,
@@ -162,6 +175,14 @@ func Validate(p Payload) error {
 		return &LocalError{Code: "size"}
 	}
 	return nil
+}
+
+func positivePtr(v int) *int {
+	if v <= 0 || v > 20000 {
+		return nil
+	}
+	n := v
+	return &n
 }
 
 func positiveInt(code string, v *int64) error {
