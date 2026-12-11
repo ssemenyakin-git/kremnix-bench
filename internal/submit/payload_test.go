@@ -1,0 +1,166 @@
+package submit
+
+import (
+	"strings"
+	"testing"
+)
+
+func sample() Payload {
+	read := int64(3500)
+	write := int64(2800)
+	rand4k := int64(42000)
+	return New(Input{
+		AppVersion:   "0.1.0",
+		OS:           "Linux",
+		Arch:         "x86_64",
+		RAMGB:        32,
+		Threads:      16,
+		GPURenderer:  "Radeon 780M",
+		CPUBrand:     "AMD Ryzen 7 8745HS",
+		ST:           47722,
+		MT:           7246800,
+		Mem:          20000,
+		DiskSeqRead:  &read,
+		DiskSeqWrite: &write,
+		DiskRand4k:   &rand4k,
+	})
+}
+
+func TestMarshalContract(t *testing.T) {
+	got, err := Marshal(sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"source":"app","test_version":1,"app_version":"0.1.0","os":"Linux","arch":"x86_64","ram_gb":32,"threads":16,"browser":"","gpu_renderer":"Radeon 780M","cpu_slug":"","cpu_brand":"AMD Ryzen 7 8745HS","cpu_confirmed":true,"ai_model":"","raw":{"st":47722,"mt":7246800,"mem":20000,"disk_seq_read":3500,"disk_seq_write":2800,"disk_rand4k":42000}}`
+	if string(got) != want {
+		t.Fatalf("got %s", got)
+	}
+	if err := Validate(sample()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOmitOptionalScores(t *testing.T) {
+	p := sample()
+	p.Raw.DiskSeqRead = nil
+	p.Raw.DiskSeqWrite = nil
+	p.Raw.DiskRand4k = nil
+	got, err := Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(got)
+	for _, key := range []string{`"disk_seq_read"`, `"disk_seq_write"`, `"disk_rand4k"`, `"gpu"`, `"ai_pp"`, `"ai_tg"`} {
+		if strings.Contains(s, key) {
+			t.Fatalf("key %s present in %s", key, s)
+		}
+	}
+}
+
+func TestNoHTMLEscape(t *testing.T) {
+	p := sample()
+	p.CPUBrand = "A<B&C"
+	p.CPUConfirmed = true
+	b, err := Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "A<B&C") {
+		t.Fatal(string(b))
+	}
+}
+
+func TestValidate(t *testing.T) {
+	p := sample()
+	p.Threads = 0
+	if code := localCode(t, p); code != "threads" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.Raw.ST = 0
+	if code := localCode(t, p); code != "st" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.Raw.MT = 0
+	if code := localCode(t, p); code != "mt" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.Raw.Mem = 0
+	if code := localCode(t, p); code != "mem" {
+		t.Fatal(code)
+	}
+	p = sample()
+	z := int64(0)
+	p.Raw.DiskSeqRead = &z
+	if code := localCode(t, p); code != "disk_seq_read" {
+		t.Fatal(code)
+	}
+	p = sample()
+	neg := -1.0
+	p.Raw.GPU = &neg
+	if code := localCode(t, p); code != "gpu" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.GPURenderer = strings.Repeat("я", 20000)
+	if code := localCode(t, p); code != "size" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.TestVersion = 2
+	if code := localCode(t, p); code != "version" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.Source = "nope"
+	if code := localCode(t, p); code != "source" {
+		t.Fatal(code)
+	}
+	p = sample()
+	p.CPUBrand = ""
+	p.CPUConfirmed = false
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := Marshal(p)
+	if !strings.Contains(string(b), `"cpu_confirmed":false`) {
+		t.Fatal(string(b))
+	}
+}
+
+func localCode(t *testing.T, p Payload) string {
+	t.Helper()
+	err := Validate(p)
+	le, ok := AsLocal(err)
+	if !ok {
+		t.Fatalf("got %v", err)
+	}
+	return le.Code
+}
+
+func TestShareURL(t *testing.T) {
+	u, ok := ShareURL("abc-1")
+	if !ok || u != "https://kremnix.com/test#r=abc-1" {
+		t.Fatal(u, ok)
+	}
+	if _, ok := ShareURL(""); ok {
+		t.Fatal("empty")
+	}
+	if _, ok := ShareURL("not a uuid"); ok {
+		t.Fatal("spaces")
+	}
+	if _, ok := ShareURL("javascript:alert(1)"); ok {
+		t.Fatal("scheme")
+	}
+}
+
+func TestDefaultAPI(t *testing.T) {
+	if DefaultAPI != "https://kremnix.com/api/bench" {
+		t.Fatal(DefaultAPI)
+	}
+	if TestVersion != 1 || SourceApp != "app" || MaxBody != 32*1024 {
+		t.Fatal("constants")
+	}
+}

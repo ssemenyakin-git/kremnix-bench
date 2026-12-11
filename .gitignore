@@ -1,0 +1,4 @@
+/dist/
+/kremnix-bench
+*.exe
+*.test
