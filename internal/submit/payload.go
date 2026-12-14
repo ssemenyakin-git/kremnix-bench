@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/ssemenyakin-git/kremnix-bench/internal/sysinfo"
 )
@@ -24,23 +25,26 @@ const (
 
 // Payload is the POST body. Field order matches the published example.
 type Payload struct {
-	Source       string `json:"source"`
-	TestVersion  int    `json:"test_version"`
-	AppVersion   string `json:"app_version"`
-	OS           string `json:"os"`
-	Arch         string `json:"arch"`
-	RAMGB        int    `json:"ram_gb"`
-	Threads      int    `json:"threads"`
-	PCores       *int   `json:"p_cores,omitempty"`
-	ECores       *int   `json:"e_cores,omitempty"`
-	MaxMHz       *int   `json:"max_mhz,omitempty"`
-	Browser      string `json:"browser"`
-	GPURenderer  string `json:"gpu_renderer"`
-	CPUSlug      string `json:"cpu_slug"`
-	CPUBrand     string `json:"cpu_brand"`
-	CPUConfirmed bool   `json:"cpu_confirmed"`
-	AIModel      string `json:"ai_model"`
-	Raw          Raw    `json:"raw"`
+	Source       string   `json:"source"`
+	TestVersion  int      `json:"test_version"`
+	AppVersion   string   `json:"app_version"`
+	OS           string   `json:"os"`
+	Arch         string   `json:"arch"`
+	RAMGB        int      `json:"ram_gb"`
+	Threads      int      `json:"threads"`
+	PCores       *int     `json:"p_cores,omitempty"`
+	ECores       *int     `json:"e_cores,omitempty"`
+	MaxMHz       *int     `json:"max_mhz,omitempty"`
+	Browser      string   `json:"browser"`
+	GPURenderer  string   `json:"gpu_renderer"`
+	GPUList      []string `json:"gpu_list,omitempty"`
+	OnBattery    bool     `json:"on_battery"`
+	IsVM         bool     `json:"is_vm"`
+	CPUSlug      string   `json:"cpu_slug"`
+	CPUBrand     string   `json:"cpu_brand"`
+	CPUConfirmed bool     `json:"cpu_confirmed"`
+	AIModel      string   `json:"ai_model"`
+	Raw          Raw      `json:"raw"`
 }
 
 // Raw holds measured scores. Optional tests stay omitted until they exist.
@@ -67,6 +71,9 @@ type Input struct {
 	ECores       int
 	MaxMHz       int
 	GPURenderer  string
+	GPUList      []string
+	OnBattery    bool
+	IsVM         bool
 	CPUBrand     string
 	ST           int64
 	MT           int64
@@ -98,6 +105,9 @@ func New(in Input) Payload {
 		MaxMHz:       positivePtr(in.MaxMHz),
 		Browser:      "",
 		GPURenderer:  in.GPURenderer,
+		GPUList:      cleanGPUList(in.GPUList),
+		OnBattery:    in.OnBattery,
+		IsVM:         in.IsVM,
 		CPUSlug:      "",
 		CPUBrand:     brand,
 		CPUConfirmed: brand != "",
@@ -175,6 +185,24 @@ func Validate(p Payload) error {
 		return &LocalError{Code: "size"}
 	}
 	return nil
+}
+
+func cleanGPUList(names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		out = append(out, n)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func positivePtr(v int) *int {
@@ -283,13 +311,22 @@ func (e *APIError) Error() string {
 
 // ServerResult is a 200 response. Status is accepted or rejected.
 type ServerResult struct {
-	Code         string
-	UUID         string
-	Status       string
-	KxST         float64
-	KxMT         float64
-	CPUSlug      string
-	RejectReason string
+	Code          string
+	UUID          string
+	Status        string
+	KxST          float64
+	KxMT          float64
+	CPUSlug       string
+	RejectReason  string
+	Kx            float64
+	KxSet         bool
+	Percentile    float64
+	HasPercentile bool
+	SimilarName   string
+	SimilarSlug   string
+	RAMGrade      string
+	DiskGrade     string
+	ResultURL     string
 }
 
 // AsLocal reports a local validation error.

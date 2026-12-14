@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +19,8 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/ssemenyakin-git/kremnix-bench/internal/bench"
+	"github.com/ssemenyakin-git/kremnix-bench/internal/config"
+	"github.com/ssemenyakin-git/kremnix-bench/internal/grade"
 	"github.com/ssemenyakin-git/kremnix-bench/internal/i18n"
 	"github.com/ssemenyakin-git/kremnix-bench/internal/submit"
 	"github.com/ssemenyakin-git/kremnix-bench/internal/sysinfo"
@@ -35,9 +36,9 @@ func runGUI() int {
 	app := &App{}
 	err := wails.Run(&options.App{
 		Title:     "Kremnix Bench",
-		Width:     980,
-		Height:    740,
-		MinWidth:  760,
+		Width:     1100,
+		Height:    700,
+		MinWidth:  960,
 		MinHeight: 640,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
@@ -65,13 +66,15 @@ func runGUI() int {
 
 // App is the bound GUI API.
 type App struct {
-	ctx     context.Context
-	mu      sync.Mutex
-	running bool
-	sending bool
-	ready   bool
-	info    sysinfo.Info
-	res     *bench.Result
+	ctx        context.Context
+	mu         sync.Mutex
+	running    bool
+	sending    bool
+	ready      bool
+	prefsReady bool
+	prefs      config.File
+	info       sysinfo.Info
+	res        *bench.Result
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -80,16 +83,24 @@ func (a *App) startup(ctx context.Context) {
 
 // SystemView is the machine card shown before the run.
 type SystemView struct {
-	CPU     string `json:"cpu"`
-	Threads int    `json:"threads"`
-	RAMGB   int    `json:"ram_gb"`
-	OS      string `json:"os"`
-	Arch    string `json:"arch"`
-	GPU     string `json:"gpu"`
-	PCores  int    `json:"p_cores"`
-	ECores  int    `json:"e_cores"`
-	MaxMHz  int    `json:"max_mhz"`
-	Version string `json:"version"`
+	CPU       string   `json:"cpu"`
+	Threads   int      `json:"threads"`
+	RAMGB     int      `json:"ram_gb"`
+	OS        string   `json:"os"`
+	Arch      string   `json:"arch"`
+	GPU       string   `json:"gpu"`
+	GPUs      []string `json:"gpus"`
+	OnBattery bool     `json:"on_battery"`
+	IsVM      bool     `json:"is_vm"`
+	PCores    int      `json:"p_cores"`
+	ECores    int      `json:"e_cores"`
+	MaxMHz    int      `json:"max_mhz"`
+	Version   string   `json:"version"`
+}
+
+// PrefsView is the checkbox the window remembers between launches.
+type PrefsView struct {
+	SkipSubmit bool `json:"skip_submit"`
 }
 
 // System reads the machine once and returns it.
@@ -105,17 +116,40 @@ func (a *App) System() SystemView {
 
 func systemView(info sysinfo.Info) SystemView {
 	return SystemView{
-		CPU:     info.CPUBrand,
-		Threads: info.Threads,
-		RAMGB:   info.RAMGB,
-		OS:      info.OS,
-		Arch:    info.Arch,
-		GPU:     info.GPU,
-		PCores:  info.PCores,
-		ECores:  info.ECores,
-		MaxMHz:  info.MaxMHz,
-		Version: version,
+		CPU:       info.CPUBrand,
+		Threads:   info.Threads,
+		RAMGB:     info.RAMGB,
+		OS:        info.OS,
+		Arch:      info.Arch,
+		GPU:       info.GPU,
+		GPUs:      info.GPUs,
+		OnBattery: info.OnBattery,
+		IsVM:      info.IsVM,
+		PCores:    info.PCores,
+		ECores:    info.ECores,
+		MaxMHz:    info.MaxMHz,
+		Version:   version,
 	}
+}
+
+// Prefs returns the saved "don't send" choice. The default is to send.
+func (a *App) Prefs() PrefsView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.prefsReady {
+		a.prefs = config.Load()
+		a.prefsReady = true
+	}
+	return PrefsView{SkipSubmit: a.prefs.SkipSubmit}
+}
+
+// SetSkipSubmit stores the checkbox in the user config directory.
+func (a *App) SetSkipSubmit(skip bool) {
+	a.mu.Lock()
+	a.prefs.SkipSubmit = skip
+	a.prefsReady = true
+	a.mu.Unlock()
+	_ = config.Save(config.File{SkipSubmit: skip})
 }
 
 // Progress is one subtest starting.
@@ -137,6 +171,8 @@ type ScoreView struct {
 	Direct       bool     `json:"direct"`
 	DiskErr      string   `json:"disk_err"`
 	Warnings     []string `json:"warnings"`
+	RAMGrade     string   `json:"ram_grade"`
+	DiskGrade    string   `json:"disk_grade"`
 }
 
 // RunBench starts the measurement. Progress and the result are events.
@@ -209,28 +245,35 @@ func scoreView(res bench.Result) ScoreView {
 	if view.Warnings == nil {
 		view.Warnings = []string{}
 	}
+	view.RAMGrade = grade.RAM(res.Mem)
 	if res.Disk != nil {
 		view.HasDisk = true
 		view.Direct = res.Disk.Direct
 		view.DiskSeqRead = res.Disk.SeqRead
 		view.DiskSeqWrite = res.Disk.SeqWrite
 		view.DiskRand4k = res.Disk.Rand4K
+		view.DiskGrade = grade.Disk(res.Disk.SeqRead, res.Disk.Rand4K)
 	}
 	return view
 }
 
 // SubmitView is the server reply, or a human-readable error.
 type SubmitView struct {
-	OK       bool    `json:"ok"`
-	Status   string  `json:"status"`
-	Kx       float64 `json:"kx"`
-	KxST     float64 `json:"kx_st"`
-	KxMT     float64 `json:"kx_mt"`
-	ShareURL string  `json:"share_url"`
-	Message  string  `json:"message"`
-	CPUSlug  string  `json:"cpu_slug"`
-	CPUName  string  `json:"cpu_name"`
-	CPUScore float64 `json:"cpu_score"`
+	OK            bool    `json:"ok"`
+	Status        string  `json:"status"`
+	Kx            float64 `json:"kx"`
+	KxST          float64 `json:"kx_st"`
+	KxMT          float64 `json:"kx_mt"`
+	ShareURL      string  `json:"share_url"`
+	Message       string  `json:"message"`
+	CPUSlug       string  `json:"cpu_slug"`
+	CPUName       string  `json:"cpu_name"`
+	CPUScore      float64 `json:"cpu_score"`
+	Percentile    float64 `json:"percentile"`
+	HasPercentile bool    `json:"has_percentile"`
+	SimilarCPU    string  `json:"similar_cpu"`
+	RAMGrade      string  `json:"ram_grade"`
+	DiskGrade     string  `json:"disk_grade"`
 }
 
 // Submit posts the last result. It does nothing until the user calls it.
@@ -263,11 +306,17 @@ func (a *App) Submit(lang string) SubmitView {
 		return submitFailure(l, err)
 	}
 	view := SubmitView{
-		OK:      true,
-		Status:  server.Status,
-		KxST:    server.KxST,
-		KxMT:    server.KxMT,
-		CPUSlug: server.CPUSlug,
+		OK:            true,
+		Status:        server.Status,
+		KxST:          server.KxST,
+		KxMT:          server.KxMT,
+		CPUSlug:       server.CPUSlug,
+		Kx:            server.Kx,
+		Percentile:    server.Percentile,
+		HasPercentile: server.HasPercentile,
+		SimilarCPU:    server.SimilarName,
+		RAMGrade:      server.RAMGrade,
+		DiskGrade:     server.DiskGrade,
 	}
 	if server.Status == "rejected" {
 		reason := server.RejectReason
@@ -279,23 +328,45 @@ func (a *App) Submit(lang string) SubmitView {
 		}
 		view.Message = i18n.F(l, "rejected", reason)
 	} else {
-		view.Message = i18n.T(l, "accepted")
+		view.Message = i18n.T(l, "sent_anon")
 	}
-	if link, ok := submit.ShareURL(server.UUID); ok {
-		view.ShareURL = link
-	}
-	if server.UUID != "" {
+	// Overall kx still comes from GET when the POST body does not include it.
+	// The same reply fills the catalogue line and any grade the POST left out.
+	if server.UUID != "" && (!server.KxSet || view.CPUName == "" || view.SimilarCPU == "" || !view.HasPercentile || server.ResultURL == "") {
 		if rec, err := submit.GetBench(postCtx, submit.DefaultAPI, server.UUID, nil); err == nil && rec != nil {
-			view.Kx = rec.Kx
+			if !server.KxSet && rec.Kx > 0 {
+				view.Kx = rec.Kx
+			}
 			if rec.CPU != nil {
-				if rec.CPU.Slug != "" {
+				if view.CPUSlug == "" && rec.CPU.Slug != "" {
 					view.CPUSlug = rec.CPU.Slug
 				}
-				view.CPUName = rec.CPU.Name
-				view.CPUScore = rec.CPU.Score
+				if view.CPUName == "" {
+					view.CPUName = rec.CPU.Name
+				}
+				if view.CPUScore == 0 {
+					view.CPUScore = rec.CPU.Score
+				}
+			}
+			if view.SimilarCPU == "" && rec.Similar != nil {
+				view.SimilarCPU = rec.Similar.Name
+			}
+			if !view.HasPercentile && rec.Percentile.Set {
+				view.HasPercentile = true
+				view.Percentile = rec.Percentile.Value
+			}
+			if view.RAMGrade == "" {
+				view.RAMGrade = rec.RAMGrade
+			}
+			if view.DiskGrade == "" {
+				view.DiskGrade = rec.DiskGrade
+			}
+			if server.ResultURL == "" {
+				server.ResultURL = rec.ResultURL
 			}
 		}
 	}
+	view.ShareURL = submit.ResultLink(server.ResultURL, server.UUID)
 	return view
 }
 
@@ -313,26 +384,18 @@ func submitFailure(lang i18n.Lang, err error) SubmitView {
 	return SubmitView{Message: i18n.F(lang, "net", err)}
 }
 
-// OpenLink opens an allowed kremnix.com link in the system browser.
+// OpenLink opens an https kremnix.com link in the system browser.
 func (a *App) OpenLink(url string) {
-	if a.ctx == nil {
+	if a.ctx == nil || !submit.AllowedKremnixURL(url) {
 		return
 	}
-	const sharePrefix = "https://kremnix.com/test#r="
-	if strings.HasPrefix(url, sharePrefix) {
-		if _, ok := submit.ShareURL(strings.TrimPrefix(url, sharePrefix)); ok {
-			runtime.BrowserOpenURL(a.ctx, url)
-		}
+	runtime.BrowserOpenURL(a.ctx, url)
+}
+
+// CopyText puts a kremnix.com link on the clipboard.
+func (a *App) CopyText(text string) {
+	if a.ctx == nil || !submit.AllowedKremnixURL(text) {
 		return
 	}
-	const cpuPrefix = "https://kremnix.com/cpu/"
-	if strings.HasPrefix(url, cpuPrefix) {
-		slug := strings.TrimPrefix(url, cpuPrefix)
-		if strings.Contains(slug, "/") {
-			return
-		}
-		if want, ok := submit.CPUCatalogURL(slug); ok && want == url {
-			runtime.BrowserOpenURL(a.ctx, url)
-		}
-	}
+	_ = runtime.ClipboardSetText(a.ctx, text)
 }

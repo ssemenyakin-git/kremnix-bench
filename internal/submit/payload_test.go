@@ -31,7 +31,7 @@ func TestMarshalContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"source":"app","test_version":1,"app_version":"0.1.0","os":"Linux","arch":"x86_64","ram_gb":32,"threads":16,"browser":"","gpu_renderer":"Radeon 780M","cpu_slug":"","cpu_brand":"AMD Ryzen 7 8745HS","cpu_confirmed":true,"ai_model":"","raw":{"st":47722,"mt":7246800,"mem":20000,"disk_seq_read":3500,"disk_seq_write":2800,"disk_rand4k":42000}}`
+	want := `{"source":"app","test_version":1,"app_version":"0.1.0","os":"Linux","arch":"x86_64","ram_gb":32,"threads":16,"browser":"","gpu_renderer":"Radeon 780M","on_battery":false,"is_vm":false,"cpu_slug":"","cpu_brand":"AMD Ryzen 7 8745HS","cpu_confirmed":true,"ai_model":"","raw":{"st":47722,"mt":7246800,"mem":20000,"disk_seq_read":3500,"disk_seq_write":2800,"disk_rand4k":42000}}`
 	if string(got) != want {
 		t.Fatalf("got %s", got)
 	}
@@ -233,6 +233,40 @@ func TestOptionalMachineFields(t *testing.T) {
 		if strings.Contains(text, key) {
 			t.Fatalf("%s present in %s", key, text)
 		}
+	}
+}
+
+func TestMachineFlagsAndGPUList(t *testing.T) {
+	p := New(Input{
+		AppVersion:  "0.3.0",
+		OS:          "Windows",
+		Arch:        "x86_64",
+		RAMGB:       32,
+		Threads:     16,
+		GPURenderer: "NVIDIA GeForce RTX 4070",
+		GPUList:     []string{"NVIDIA GeForce RTX 4070", "Intel UHD Graphics", " "},
+		OnBattery:   true,
+		IsVM:        true,
+		CPUBrand:    "Intel Core Ultra 7 155H",
+		ST:          1, MT: 1, Mem: 1,
+	})
+	b, err := Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, part := range []string{
+		`"gpu_renderer":"NVIDIA GeForce RTX 4070"`,
+		`"gpu_list":["NVIDIA GeForce RTX 4070","Intel UHD Graphics"]`,
+		`"on_battery":true`,
+		`"is_vm":true`,
+	} {
+		if !strings.Contains(s, part) {
+			t.Fatalf("missing %s in %s", part, s)
+		}
+	}
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
 	}
 }
 

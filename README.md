@@ -1,8 +1,12 @@
 # Kremnix Bench
 
-Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.2.1`, версия теста `1`. Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
+Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.3.0`, версия теста `1`. Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
 
-Окно само не закрывается. После запуска видны процессор, потоки, память, система и видеокарта. Кнопка «Старт» запускает замер и показывает ход по субтестам. Результат уходит на сервер только по кнопке «Отправить результат на kremnix.com». В ответе показываются `kx_st`, `kx_mt`, статус и ссылка `https://kremnix.com/test#r={uuid}`. Ошибки сервера — обычным русским текстом. «Повторить» начинает с того же экрана конфигурации.
+Окно по умолчанию 1100×700 (минимум 960×640) и не прокручивается. Слева — «Компьютер»: процессор, потоки и ядра, память, система, видеокарты и частота. Справа — текст перед стартом, ход теста или результат плитками. Кнопка «Старт» закреплена внизу.
+
+Перед стартом можно поставить «Не отправлять результат». Галочка выключена по умолчанию и запоминается в `config.json` в каталоге настроек пользователя. Если галочки нет, результат уходит сам, как только замер закончился. В ответе крупно показывается общий `kx`, строка «на уровне …, быстрее …% компьютеров» (когда сервер её прислал), кремниксы одного потока и всех потоков, скорость памяти и диска с оценкой. Сырые итер/с и прямой ввод-вывод спрятаны под «Подробнее». Ссылку можно скопировать или открыть. Если отправка не удалась, появляется «Отправить ещё раз». «Повторить» начинает замер заново.
+
+Если ноутбук работает от батареи, окно предупреждает об этом и отправляет `on_battery`. В виртуальной машине показывается короткая пометка и отправляется `is_vm`: такой результат не должен попадать в среднее по процессору. Один только флаг гипервизора Windows (Hyper-V или VBS на обычном компьютере) виртуальной машиной не считается.
 
 ## Скачать
 
@@ -99,7 +103,7 @@ chmod +x KremnixBench-linux-amd64
 
 ## Что уходит на сервер
 
-`POST https://kremnix.com/api/bench`, `Content-Type: application/json`, `source=app`, `test_version=1`. В теле: версия программы, ОС, архитектура, ОЗУ, потоки, имя видеокарты, строка процессора (`cpu_brand`, `cpu_confirmed=true`) и сырые баллы. Имени компьютера и пользователя нет. Сервер не хранит сырой IP.
+`POST https://kremnix.com/api/bench`, `Content-Type: application/json`, `source=app`, `test_version=1`. В теле: версия программы, ОС, архитектура, ОЗУ, потоки, имя видеокарты (`gpu_renderer` — основная, `gpu_list` — все оставшиеся), `on_battery`, `is_vm`, строка процессора (`cpu_brand`, `cpu_confirmed=true`) и сырые баллы. Имени компьютера и пользователя нет. Сервер не хранит сырой IP.
 
 Перед отправкой имя процессора приводится к виду каталога: снимаются `(R)`, `(TM)`, хвост вроде `w/ Radeon 780M Graphics` и `with Radeon Graphics`, `CPU @ 3.20GHz`, `6-Core Processor` и лишние пробелы. `AMD Ryzen 7 8745HS w/ Radeon 780M Graphics` уходит как `AMD Ryzen 7 8745HS`, `Intel(R) Core(TM) Ultra 7 155H` — как `Intel Core Ultra 7 155H`.
 
@@ -122,7 +126,9 @@ KremnixBench-linux-amd64 --cli -api https://kremnix.com/api/bench
 
 `-dry-run` печатает JSON и ничего не отправляет. Вопрос об отправке задаётся только в интерактивной консоли. Ответ: `y` / `yes` / `д` / `да`. В Windows консоль переключается на UTF-8. Если `--cli` открыт двойным щелчком по exe без терминала, печатать некуда: запускайте из cmd или PowerShell. После результата консольное окно Windows ждёт Enter.
 
-Имя процессора на Linux берётся из `/proc/cpuinfo`, память из `/proc/meminfo`, видеокарта — из `lspci -mm`, если программа есть в `PATH`. На macOS имя процессора — `sysctl machdep.cpu.brand_string`, память — `hw.memsize`, видеокарта — `system_profiler SPDisplaysDataType` (если команда успевает за несколько секунд).
+Имя процессора на Linux берётся из `/proc/cpuinfo`, память из `/proc/meminfo`, видеокарты — из `lspci -mm` (VGA, 3D и Display), если программа есть в `PATH`. На macOS имя процессора — `sysctl machdep.cpu.brand_string`, память — `hw.memsize`, видеокарты — `system_profiler SPDisplaysDataType` (если команда успевает за несколько секунд). На Windows видеокарты читаются из `Win32_VideoController`. Виртуальные и базовые адаптеры (Hyper-V, Basic Display, Remote Display, RDP, VMware, VirtualBox, QXL, virtio, llvmpipe, Parallels) отбрасываются. Оставшиеся показываются через « + », дискретная карта впереди.
+
+Питание от батареи: на Windows `GetSystemPowerStatus`, на Linux `online` у блоков типа Mains в `/sys/class/power_supply`, на macOS `pmset -g batt`. Виртуальная машина: на Windows модель и производитель `Win32_ComputerSystem` (или BIOS в реестре, если WMI недоступен), на Linux `systemd-detect-virt` и DMI, на macOS `sysctl kern.hv_vmm_present`.
 
 ## Сборка
 
@@ -140,7 +146,7 @@ go vet ./...
 ```
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 cd cmd/kremnix-bench
-wails build -clean -trimpath -s -skipbindings -m -nosyncgomod -tags webkit2_41 -ldflags "-s -w -X main.version=0.2.1"
+wails build -clean -trimpath -s -skipbindings -m -nosyncgomod -tags webkit2_41 -ldflags "-s -w -X main.version=0.3.0"
 ```
 
 На Windows и macOS тег `webkit2_41` не нужен: он уже задан в `wails.json` как `gui`. Готовый файл: `cmd/kremnix-bench/build/bin/Kremnix Bench` (на Windows — `.exe`, на macOS — `.app`).

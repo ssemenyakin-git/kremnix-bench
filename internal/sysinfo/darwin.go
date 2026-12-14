@@ -26,12 +26,30 @@ func ramBytes() uint64 {
 	return n
 }
 
-func gpuName() string {
+func gpuNames() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "system_profiler", "SPDisplaysDataType", "-json").Output()
 	if err != nil {
-		return ""
+		return nil
 	}
 	return parseDisplaysJSON(out)
+}
+
+func onBattery() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "pmset", "-g", "batt").Output()
+	if err != nil {
+		return false
+	}
+	return OnBatteryPMSet(string(out))
+}
+
+func isVM() bool {
+	n, err := unix.SysctlUint32("kern.hv_vmm_present")
+	if err != nil {
+		return false
+	}
+	return n != 0
 }

@@ -84,9 +84,10 @@ func quotedFields(s string) []string {
 	return out
 }
 
-// parseLSPCI returns the device name from the first VGA, 3D or Display
-// line of `lspci -mm` output.
-func parseLSPCI(out string) string {
+// parseLSPCI returns every VGA, 3D and Display device from `lspci -mm`.
+// The caller drops virtual adapters and orders the rest.
+func parseLSPCI(out string) []string {
+	var names []string
 	sc := bufio.NewScanner(strings.NewReader(out))
 	for sc.Scan() {
 		fields := quotedFields(sc.Text())
@@ -95,31 +96,33 @@ func parseLSPCI(out string) string {
 		}
 		class := strings.ToLower(fields[0])
 		if strings.Contains(class, "vga") || strings.Contains(class, "3d") || strings.Contains(class, "display") {
-			return fields[2]
+			names = append(names, fields[2])
 		}
 	}
-	return ""
+	return names
 }
 
-// parseDisplaysJSON reads the GPU model from `system_profiler
+// parseDisplaysJSON reads GPU models from `system_profiler
 // SPDisplaysDataType -json`. Monitor entries under spdisplays_ndrvs are
 // skipped when the controller itself has a model.
-func parseDisplaysJSON(b []byte) string {
+func parseDisplaysJSON(b []byte) []string {
 	var root map[string]any
 	if err := json.Unmarshal(b, &root); err != nil {
-		return ""
+		return nil
 	}
 	items, _ := root["SPDisplaysDataType"].([]any)
+	var names []string
 	for _, item := range items {
 		m, _ := item.(map[string]any)
 		if s := firstString(m, "sppci_model"); s != "" {
-			return s
+			names = append(names, s)
+			continue
 		}
 		if s := firstString(m, "_name"); s != "" {
-			return s
+			names = append(names, s)
 		}
 	}
-	return ""
+	return names
 }
 
 func firstString(m map[string]any, keys ...string) string {
