@@ -11,14 +11,14 @@
     <header class="top">
       <div class="brand">
         <span class="mark" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="52" height="52">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
             <rect width="32" height="32" rx="8" fill="#d94a30"/>
             <path fill="#fffdf8" d="M8 6h5v8.2L20.2 6H26L16.4 16 26 26h-5.8L13 18.2V26H8V6z"/>
           </svg>
         </span>
         <div>
           <div class="word">Kremnix</div>
-          <div class="product">Bench</div>
+          <div class="product">Bench <span id="ver"></span></div>
         </div>
       </div>
       <div class="lang" role="group" aria-label="Language">
@@ -27,36 +27,49 @@
       </div>
     </header>
 
-    <section id="specs" class="card"></section>
+    <div class="main">
+      <section class="card machine" aria-labelledby="machine-title">
+        <h2 id="machine-title"></h2>
+        <div id="specs"></div>
+        <p id="vm-note" class="vm" hidden></p>
+      </section>
 
-    <section id="idle" class="panel">
-      <p id="hint" class="hint"></p>
-      <button type="button" id="start" class="start">Старт</button>
-    </section>
+      <section class="card stage">
+        <p id="battery" class="battery" hidden></p>
 
-    <section id="run" class="panel" hidden>
-      <p id="phase" class="phase"></p>
-      <div class="bar" aria-hidden="true"><span id="fill"></span></div>
-      <ol id="steps" class="steps"></ol>
-    </section>
+        <div id="idle">
+          <p id="hint" class="hint"></p>
+          <p id="fine" class="fine"></p>
+          <label class="check">
+            <input type="checkbox" id="skip">
+            <span id="skip-label"></span>
+          </label>
+        </div>
 
-    <section id="results" class="panel" hidden>
-      <h2 id="results-title"></h2>
-      <div id="rows" class="rows"></div>
-      <p id="disk-note" class="note" hidden></p>
-      <ul id="warnings" class="warnings" hidden></ul>
-      <div id="server" class="server" hidden></div>
-      <p id="error" class="error" hidden></p>
-      <div class="actions">
-        <button type="button" id="submit" class="primary"></button>
-        <button type="button" id="repeat" class="ghost"></button>
-      </div>
-    </section>
+        <div id="run" hidden>
+          <p id="phase" class="phase"></p>
+          <div class="meter" aria-hidden="true"><span id="fill"></span></div>
+          <ol id="steps" class="steps"></ol>
+        </div>
 
-    <footer>
-      <span id="ver"></span>
-      <span id="unit"></span>
-    </footer>
+        <div id="results" hidden>
+          <div id="hero" class="hero" hidden>
+            <strong id="kx"></strong>
+            <p id="compare" hidden></p>
+          </div>
+          <div id="cpu-line"></div>
+          <div id="tiles" class="tiles"></div>
+          <p id="status" class="status" hidden></p>
+          <p id="share-url" class="url" hidden></p>
+          <details id="more">
+            <summary id="more-label"></summary>
+            <div id="raw" class="raw"></div>
+          </details>
+        </div>
+      </section>
+    </div>
+
+    <div class="dock" id="dock"></div>
   </div>
   <script src="app.js"></script>
 </body>

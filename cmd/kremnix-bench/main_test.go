@@ -5,6 +5,9 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/ssemenyakin-git/kremnix-bench/internal/bench"
+	"github.com/ssemenyakin-git/kremnix-bench/internal/sysinfo"
 )
 
 func TestVersionAndHelp(t *testing.T) {
@@ -12,7 +15,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if code := run([]string{"-version"}, strings.NewReader(""), &out, io.Discard); code != 0 {
 		t.Fatal(code)
 	}
-	if !strings.Contains(out.String(), "kremnix-bench 0.2.1") {
+	if !strings.Contains(out.String(), "kremnix-bench 0.3.0") {
 		t.Fatal(out.String())
 	}
 
@@ -62,8 +65,30 @@ func TestCLIFlagAccepted(t *testing.T) {
 	if code := run([]string{"--cli", "-version"}, strings.NewReader(""), &out, io.Discard); code != 0 {
 		t.Fatal(code, out.String())
 	}
-	if !strings.Contains(out.String(), "0.2.1") {
+	if !strings.Contains(out.String(), "0.3.0") {
 		t.Fatal(out.String())
+	}
+}
+
+func TestBuildPayloadMachine(t *testing.T) {
+	p := buildPayload(sysinfo.Info{
+		CPUBrand:  "AMD Ryzen 7 8745HS",
+		Threads:   8,
+		RAMGB:     16,
+		OS:        "Windows",
+		Arch:      "x86_64",
+		GPUs:      []string{"NVIDIA GeForce RTX 4070", "Intel UHD Graphics"},
+		OnBattery: true,
+		IsVM:      true,
+	}, bench.Result{ST: 10, MT: 20, Mem: 45000})
+	if p.GPURenderer != "NVIDIA GeForce RTX 4070" {
+		t.Fatal(p.GPURenderer)
+	}
+	if len(p.GPUList) != 2 || p.GPUList[1] != "Intel UHD Graphics" {
+		t.Fatal(p.GPUList)
+	}
+	if !p.OnBattery || !p.IsVM {
+		t.Fatalf("battery %v vm %v", p.OnBattery, p.IsVM)
 	}
 }
 

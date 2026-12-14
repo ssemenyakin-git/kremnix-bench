@@ -36,10 +36,11 @@ func TestParseLSPCI(t *testing.T) {
 	in := "00:1f.0 \"ISA bridge\" \"Intel Corporation\" \"Device 5182\"\n" +
 		"00:02.0 \"VGA compatible controller\" \"Intel Corporation\" \"Raptor Lake-P [Iris Xe Graphics]\" -r04 \"Intel Corporation\" \"Device 0000\"\n" +
 		"01:00.0 \"3D controller\" \"NVIDIA Corporation\" \"GA107\"\n"
-	if got := parseLSPCI(in); got != "Raptor Lake-P [Iris Xe Graphics]" {
-		t.Fatalf("got %q", got)
+	got := parseLSPCI(in)
+	if len(got) != 2 || got[0] != "Raptor Lake-P [Iris Xe Graphics]" || got[1] != "GA107" {
+		t.Fatalf("%v", got)
 	}
-	if parseLSPCI("no quotes") != "" {
+	if parseLSPCI("no quotes") != nil {
 		t.Fatal("expected empty")
 	}
 }
@@ -56,15 +57,17 @@ func TestParseDisplaysJSON(t *testing.T) {
 	    }
 	  ]
 	}`)
-	if got := parseDisplaysJSON(raw); got != "Apple M2" {
-		t.Fatalf("got %q", got)
+	got := parseDisplaysJSON(raw)
+	if len(got) != 1 || got[0] != "Apple M2" {
+		t.Fatalf("%v", got)
 	}
-	if parseDisplaysJSON([]byte("{")) != "" {
+	if parseDisplaysJSON([]byte("{")) != nil {
 		t.Fatal("bad json")
 	}
-	fallback := []byte(`{"SPDisplaysDataType":[{"_name":"Intel Iris"}]}`)
-	if got := parseDisplaysJSON(fallback); got != "Intel Iris" {
-		t.Fatalf("fallback %q", got)
+	fallback := []byte(`{"SPDisplaysDataType":[{"_name":"Intel Iris"},{"sppci_model":"Radeon Pro 5500M","_name":"display"}]}`)
+	got = parseDisplaysJSON(fallback)
+	if len(got) != 2 || got[0] != "Intel Iris" || got[1] != "Radeon Pro 5500M" {
+		t.Fatalf("%v", got)
 	}
 }
 

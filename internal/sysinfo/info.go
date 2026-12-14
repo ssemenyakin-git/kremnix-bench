@@ -6,16 +6,19 @@ import "runtime"
 // Info is what the bench payload needs besides the scores.
 // PCores, ECores and MaxMHz are zero when the OS did not report them.
 type Info struct {
-	CPUBrand string
-	Threads  int
-	RAMBytes uint64
-	RAMGB    int
-	OS       string
-	Arch     string
-	GPU      string
-	PCores   int
-	ECores   int
-	MaxMHz   int
+	CPUBrand  string
+	Threads   int
+	RAMBytes  uint64
+	RAMGB     int
+	OS        string
+	Arch      string
+	GPU       string
+	GPUs      []string
+	OnBattery bool
+	IsVM      bool
+	PCores    int
+	ECores    int
+	MaxMHz    int
 }
 
 // Collect reads CPU, memory, OS and, when it is cheap, the GPU name.
@@ -34,18 +37,31 @@ func Collect() Info {
 		mhz = 0
 	}
 	ram := ramBytes()
+	gpus := SelectGPUs(gpuNames())
 	return Info{
-		CPUBrand: NormalizeCPUBrand(raw),
-		Threads:  Threads(),
-		RAMBytes: ram,
-		RAMGB:    RAMGB(ram),
-		OS:       OSName(runtime.GOOS),
-		Arch:     ArchName(runtime.GOARCH),
-		GPU:      cleanText(gpuName(), 160),
-		PCores:   boundCount(p),
-		ECores:   boundCount(e),
-		MaxMHz:   mhz,
+		CPUBrand:  NormalizeCPUBrand(raw),
+		Threads:   Threads(),
+		RAMBytes:  ram,
+		RAMGB:     RAMGB(ram),
+		OS:        OSName(runtime.GOOS),
+		Arch:      ArchName(runtime.GOARCH),
+		GPU:       JoinGPUs(gpus),
+		GPUs:      gpus,
+		OnBattery: onBattery(),
+		IsVM:      isVM(),
+		PCores:    boundCount(p),
+		ECores:    boundCount(e),
+		MaxMHz:    mhz,
 	}
+}
+
+// PrimaryGPU is the first adapter after filtering, kept for the
+// single-string gpu_renderer field.
+func (info Info) PrimaryGPU() string {
+	if len(info.GPUs) == 0 {
+		return ""
+	}
+	return info.GPUs[0]
 }
 
 func boundCount(n int) int {

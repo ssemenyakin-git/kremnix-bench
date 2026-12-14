@@ -133,6 +133,78 @@ func TestGetBench(t *testing.T) {
 	}
 }
 
+func TestPostRichFields(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"code":"ok","uuid":"abc-1","status":"accepted","kx_st":4.46,"kx_mt":16.47,"kx":9.46,"percentile":72,"similar_cpu":{"name":"AMD Ryzen 7 8745HS","slug":"ryzen-7-8745hs"},"ram_grade":"excellent","disk_grade":"good","result_url":"https://kremnix.com/r/abc-1","cpu_slug":"ryzen-7-8745hs"}`)
+	}))
+	defer srv.Close()
+	res, err := Post(context.Background(), srv.URL, sample(), srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.KxSet || res.Kx != 9.46 || !res.HasPercentile || res.Percentile != 72 {
+		t.Fatalf("%+v", res)
+	}
+	if res.SimilarName != "AMD Ryzen 7 8745HS" || res.SimilarSlug != "ryzen-7-8745hs" {
+		t.Fatalf("%+v", res)
+	}
+	if res.RAMGrade != "excellent" || res.DiskGrade != "good" || res.ResultURL != "https://kremnix.com/r/abc-1" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestPostSimilarStringAndMissingKx(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"code":"ok","uuid":"abc-1","status":"accepted","kx_st":1,"kx_mt":2,"similar_cpu":"Ryzen 5 5600","percentile":"61.5","ram_grade":"nope"}`)
+	}))
+	defer srv.Close()
+	res, err := Post(context.Background(), srv.URL, sample(), srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.KxSet || res.SimilarName != "Ryzen 5 5600" || res.SimilarSlug != "" {
+		t.Fatalf("%+v", res)
+	}
+	if !res.HasPercentile || res.Percentile != 61.5 || res.RAMGrade != "" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestResultLink(t *testing.T) {
+	if got := ResultLink("https://kremnix.com/r/abc", "abc"); got != "https://kremnix.com/r/abc" {
+		t.Fatal(got)
+	}
+	if got := ResultLink("http://kremnix.com/r/abc", "abc-1"); got != "https://kremnix.com/test#r=abc-1" {
+		t.Fatal(got)
+	}
+	if got := ResultLink("https://evil.com", "abc-1"); got != "https://kremnix.com/test#r=abc-1" {
+		t.Fatal(got)
+	}
+	if AllowedKremnixURL("https://user:pass@kremnix.com/test") {
+		t.Fatal("userinfo")
+	}
+	if AllowedKremnixURL("https://kremnix.com.evil.com/") {
+		t.Fatal("suffix host")
+	}
+}
+
+func TestGetBenchExtras(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"kx":9.46,"cpu":{"slug":"ryzen-7-8745hs","name":"AMD Ryzen 7 8745HS","score":9.51},"percentile":80,"similar_cpu":"Ryzen 7 8845HS","ram_grade":"good","disk_grade":"weak","result_url":"https://kremnix.com/test#r=abc-1"}`)
+	}))
+	defer srv.Close()
+	rec, err := GetBench(context.Background(), srv.URL, "abc-1", srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Kx != 9.46 || !rec.Percentile.Set || rec.Percentile.Value != 80 {
+		t.Fatalf("%+v", rec)
+	}
+	if rec.Similar == nil || rec.Similar.Name != "Ryzen 7 8845HS" || rec.RAMGrade != "good" || rec.DiskGrade != "weak" {
+		t.Fatalf("%+v", rec)
+	}
+}
+
 func TestPostDoesNotSendInvalid(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

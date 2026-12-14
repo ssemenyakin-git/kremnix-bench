@@ -21,7 +21,7 @@ import (
 
 // version is the app_version sent to the server. Release builds may
 // override it with -X main.version=...
-var version = "0.2.1"
+var version = "0.3.0"
 
 func main() {
 	args := os.Args[1:]
@@ -107,6 +107,12 @@ func execute(lang i18n.Lang, apiURL string, dry bool, in *bufio.Reader, stdin io
 	fmt.Fprintln(stdout, i18n.F(lang, "label_ram", info.RAMGB))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_os", info.OS, info.Arch))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_gpu", gpu))
+	if info.OnBattery {
+		fmt.Fprintln(stdout, i18n.T(lang, "on_battery"))
+	}
+	if info.IsVM {
+		fmt.Fprintln(stdout, i18n.T(lang, "is_vm"))
+	}
 	if info.PCores > 0 && info.ECores > 0 {
 		fmt.Fprintln(stdout, i18n.F(lang, "label_cores", info.PCores, info.ECores))
 	}
