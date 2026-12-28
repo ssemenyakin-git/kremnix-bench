@@ -43,7 +43,7 @@ jobs:
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
       - name: Build
         working-directory: cmd/kremnix-bench
-        run: wails build -platform windows/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -webview2 browser -ldflags "-s -w -X main.version=0.3.0"
+        run: wails build -platform windows/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -webview2 browser -ldflags "-s -w -X main.version=0.4.0"
       - name: Stage artifact
         shell: pwsh
         run: |
@@ -91,9 +91,9 @@ jobs:
           set -euo pipefail
           tags="${WEBKIT_TAG}"
           if [ -n "$tags" ]; then
-            wails build -platform linux/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -tags "$tags" -ldflags "-s -w -X main.version=0.3.0"
+            wails build -platform linux/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -tags "$tags" -ldflags "-s -w -X main.version=0.4.0"
           else
-            wails build -platform linux/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.3.0"
+            wails build -platform linux/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.4.0"
           fi
       - name: Stage artifact
         run: |
@@ -129,7 +129,7 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - name: Build arm64
         working-directory: cmd/kremnix-bench
-        run: wails build -platform darwin/arm64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.3.0"
+        run: wails build -platform darwin/arm64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.4.0"
       - name: Zip arm64
         run: |
           mkdir -p dist
@@ -146,7 +146,7 @@ jobs:
           CXX: clang++ -arch x86_64
           CGO_CFLAGS: -arch x86_64
           CGO_LDFLAGS: -arch x86_64
-        run: wails build -platform darwin/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.3.0"
+        run: wails build -platform darwin/amd64 -clean -trimpath -s -skipbindings -m -nosyncgomod -ldflags "-s -w -X main.version=0.4.0"
       - name: Zip amd64
         run: ditto -c -k --keepParent "cmd/kremnix-bench/build/bin/Kremnix Bench.app" dist/KremnixBench-macos-amd64.zip
       - uses: actions/upload-artifact@v4

@@ -8,7 +8,7 @@
   "frontend:dev:watcher": "",
   "frontend:dev:serverUrl": "",
   "wailsjsdir": "frontend/wailsjs",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": {
     "name": "Kremnix",
     "email": ""
@@ -16,7 +16,7 @@
   "info": {
     "companyName": "Kremnix",
     "productName": "Kremnix Bench",
-    "productVersion": "0.3.0",
+    "productVersion": "0.4.0",
     "copyright": "Kremnix",
     "comments": "Kremnix Bench"
   },

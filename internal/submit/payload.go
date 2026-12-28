@@ -25,26 +25,34 @@ const (
 
 // Payload is the POST body. Field order matches the published example.
 type Payload struct {
-	Source       string   `json:"source"`
-	TestVersion  int      `json:"test_version"`
-	AppVersion   string   `json:"app_version"`
-	OS           string   `json:"os"`
-	Arch         string   `json:"arch"`
-	RAMGB        int      `json:"ram_gb"`
-	Threads      int      `json:"threads"`
-	PCores       *int     `json:"p_cores,omitempty"`
-	ECores       *int     `json:"e_cores,omitempty"`
-	MaxMHz       *int     `json:"max_mhz,omitempty"`
-	Browser      string   `json:"browser"`
-	GPURenderer  string   `json:"gpu_renderer"`
-	GPUList      []string `json:"gpu_list,omitempty"`
-	OnBattery    bool     `json:"on_battery"`
-	IsVM         bool     `json:"is_vm"`
-	CPUSlug      string   `json:"cpu_slug"`
-	CPUBrand     string   `json:"cpu_brand"`
-	CPUConfirmed bool     `json:"cpu_confirmed"`
-	AIModel      string   `json:"ai_model"`
-	Raw          Raw      `json:"raw"`
+	Source       string               `json:"source"`
+	TestVersion  int                  `json:"test_version"`
+	AppVersion   string               `json:"app_version"`
+	OS           string               `json:"os"`
+	Arch         string               `json:"arch"`
+	RAMGB        int                  `json:"ram_gb"`
+	Threads      int                  `json:"threads"`
+	PCores       *int                 `json:"p_cores,omitempty"`
+	ECores       *int                 `json:"e_cores,omitempty"`
+	MaxMHz       *int                 `json:"max_mhz,omitempty"`
+	Browser      string               `json:"browser"`
+	GPURenderer  string               `json:"gpu_renderer"`
+	GPUList      []string             `json:"gpu_list,omitempty"`
+	OnBattery    bool                 `json:"on_battery"`
+	IsVM         bool                 `json:"is_vm"`
+	OSName       string               `json:"os_name,omitempty"`
+	OSVersion    string               `json:"os_version,omitempty"`
+	RAMModules   *[]sysinfo.RAMModule `json:"ram_modules,omitempty"`
+	RAMType      string               `json:"ram_type,omitempty"`
+	RAMMHz       *int                 `json:"ram_mhz,omitempty"`
+	GPUSharedGB  *float64             `json:"gpu_shared_gb,omitempty"`
+	DiskModel    string               `json:"disk_model,omitempty"`
+	DiskType     string               `json:"disk_type,omitempty"`
+	CPUSlug      string               `json:"cpu_slug"`
+	CPUBrand     string               `json:"cpu_brand"`
+	CPUConfirmed bool                 `json:"cpu_confirmed"`
+	AIModel      string               `json:"ai_model"`
+	Raw          Raw                  `json:"raw"`
 }
 
 // Raw holds measured scores. Optional tests stay omitted until they exist.
@@ -74,6 +82,14 @@ type Input struct {
 	GPUList      []string
 	OnBattery    bool
 	IsVM         bool
+	OSName       string
+	OSVersion    string
+	RAMModules   []sysinfo.RAMModule
+	RAMType      string
+	RAMMHz       int
+	GPUSharedGB  float64
+	DiskModel    string
+	DiskType     string
 	CPUBrand     string
 	ST           int64
 	MT           int64
@@ -108,6 +124,14 @@ func New(in Input) Payload {
 		GPUList:      cleanGPUList(in.GPUList),
 		OnBattery:    in.OnBattery,
 		IsVM:         in.IsVM,
+		OSName:       clip(in.OSName, 80),
+		OSVersion:    clip(in.OSVersion, 80),
+		RAMModules:   modulePtr(in.RAMModules),
+		RAMType:      clip(in.RAMType, 24),
+		RAMMHz:       mhzPtr(in.RAMMHz),
+		GPUSharedGB:  sharedPtr(in.GPUSharedGB),
+		DiskModel:    clip(in.DiskModel, 120),
+		DiskType:     diskType(in.DiskType),
 		CPUSlug:      "",
 		CPUBrand:     brand,
 		CPUConfirmed: brand != "",
@@ -203,6 +227,40 @@ func cleanGPUList(names []string) []string {
 		return nil
 	}
 	return out
+}
+
+func clip(s string, max int) string {
+	return strings.TrimSpace(sysinfo.Clip(s, max))
+}
+
+func modulePtr(mods []sysinfo.RAMModule) *[]sysinfo.RAMModule {
+	cleaned := sysinfo.ClipModules(mods)
+	return &cleaned
+}
+
+func mhzPtr(v int) *int {
+	if v < 200 || v > 12000 {
+		return nil
+	}
+	n := v
+	return &n
+}
+
+func sharedPtr(v float64) *float64 {
+	if v <= 0 || v > 256 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil
+	}
+	n := math.Round(v*100) / 100
+	return &n
+}
+
+func diskType(s string) string {
+	switch strings.TrimSpace(s) {
+	case "nvme", "sata_ssd", "hdd":
+		return s
+	default:
+		return ""
+	}
 }
 
 func positivePtr(v int) *int {
