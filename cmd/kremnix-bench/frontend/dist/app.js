@@ -21,6 +21,16 @@
       ram: "Память",
       os: "Система",
       gpu: "Видеокарта",
+      disk_hw: "Диск",
+      kernel: "ядро {v}",
+      unified_mem: "общая с видео",
+      gpu_shared: "{n} под видео",
+      ram_visible: "установлено {inst}, системе видно {vis} ГБ",
+      ram_more: "Подробнее о памяти",
+      ram_busy: "Запрос пароля…",
+      disk_nvme: "NVMe",
+      disk_sata: "SATA SSD",
+      disk_hdd: "HDD",
       mhz: "Частота",
       unknown_cpu: "не определён",
       unknown_gpu: "не определена",
@@ -82,6 +92,16 @@
       ram: "Memory",
       os: "System",
       gpu: "GPU",
+      disk_hw: "Disk",
+      kernel: "kernel {v}",
+      unified_mem: "shared with graphics",
+      gpu_shared: "{n} for graphics",
+      ram_visible: "installed {inst}, {vis} GB visible to the OS",
+      ram_more: "Memory details",
+      ram_busy: "Asking for a password…",
+      disk_nvme: "NVMe",
+      disk_sata: "SATA SSD",
+      disk_hdd: "HDD",
       mhz: "Frequency",
       unknown_cpu: "unknown",
       unknown_gpu: "unknown",
@@ -138,6 +158,8 @@
   var skip = false;
   var gen = 0;
   var copiedUntil = 0;
+  var readingMem = false;
+  var hwEpoch = 0;
 
   try {
     var saved = localStorage.getItem("kremnix-bench-lang");
@@ -216,22 +238,122 @@
     return fmt(info.max_mhz) + " " + d.mhz_unit;
   }
 
+  function gbText(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return "";
+    var text = Math.abs(v - Math.round(v)) < 0.05 ? fmt(Math.round(v)) : fmtDigits(v, 1);
+    return text + " " + t().gb;
+  }
+
+  function diskKind(code) {
+    var d = t();
+    if (code === "nvme") return d.disk_nvme;
+    if (code === "sata_ssd") return d.disk_sata;
+    if (code === "hdd") return d.disk_hdd;
+    return "";
+  }
+
+  function groupMods(mods) {
+    var out = [];
+    for (var i = 0; i < mods.length; i++) {
+      var m = mods[i];
+      var size = Number(m.size_gb) || 0;
+      var type = m.type || "";
+      var mhz = Number(m.mhz) || 0;
+      var found = null;
+      for (var j = 0; j < out.length; j++) {
+        if (out[j].size === size && out[j].type === type && out[j].mhz === mhz) found = out[j];
+      }
+      if (found) found.count++;
+      else out.push({ count: 1, size: size, type: type, mhz: mhz });
+    }
+    return out;
+  }
+
+  function ramParts() {
+    var d = t();
+    if (!info) return { main: "…", sub: "", tip: "", extra: "" };
+    var main = info.ram_gb ? gbText(info.ram_gb) : (info.pending ? "…" : "");
+    var mods = info.ram_modules || [];
+    if (info.unified) {
+      main = info.ram_gb ? gbText(info.ram_gb) : main;
+      if (info.ram_type) main += " " + info.ram_type;
+      main += ", " + d.unified_mem;
+    } else if (mods.length) {
+      var groups = groupMods(mods);
+      if (groups.length === 1) {
+        var g = groups[0];
+        main = g.count > 1 ? fmt(g.count) + " × " + gbText(g.size) : gbText(g.size);
+        if (g.type) main += " " + g.type;
+        if (g.mhz) main += "-" + g.mhz;
+      } else {
+        main = mods.map(function (m) {
+          var s = gbText(m.size_gb);
+          if (m.type) s += " " + m.type;
+          if (m.mhz) s += "-" + m.mhz;
+          return s;
+        }).join(" + ");
+      }
+    } else if (info.ram_type) {
+      main = (info.ram_gb ? gbText(info.ram_gb) + " " : "") + info.ram_type;
+      if (info.ram_mhz) main += "-" + info.ram_mhz;
+    }
+    var sub = "";
+    if (!info.unified && info.installed_gb && info.ram_gb && Math.abs(Number(info.installed_gb) - Number(info.ram_gb)) >= 0.75) {
+      sub = fill(d.ram_visible, { inst: gbText(info.installed_gb), vis: fmt(info.ram_gb) });
+    }
+    var extra = "";
+    if (info.memory_more) {
+      extra = '<button type="button" class="ram-more" id="ram-more"' + (readingMem ? " disabled" : "") + ">" +
+        escapeHTML(readingMem ? d.ram_busy : d.ram_more) + "</button>";
+    }
+    var vendors = mods.map(function (m) { return m.vendor || ""; }).filter(Boolean);
+    var tip = main;
+    if (sub) tip += " · " + sub;
+    if (vendors.length) tip += " · " + vendors.join(", ");
+    return { main: main, sub: sub, tip: tip, extra: extra };
+  }
+
+  function osParts() {
+    if (!info) return { main: "…", sub: "", tip: "" };
+    var d = t();
+    var main = info.os_name || info.os || (info.pending ? "…" : "");
+    var bits = [];
+    if (info.kernel) bits.push(fill(d.kernel, { v: info.kernel }));
+    else if (info.os_version) bits.push(info.os_version);
+    if (info.arch) bits.push(info.arch);
+    var sub = bits.join(" · ");
+    return { main: main, sub: sub, tip: [main, sub].filter(Boolean).join(" · ") };
+  }
+
   function renderSpecs() {
     var d = t();
     el("machine-title").textContent = d.machine;
-    var cpu = info && info.cpu ? info.cpu : d.unknown_cpu;
-    var gpu = info && info.gpu ? info.gpu : d.unknown_gpu;
-    var ram = info ? fmt(info.ram_gb) + " " + d.gb : "…";
-    var os = info ? (info.os + " " + info.arch) : "…";
+    var cpu = info && info.cpu ? info.cpu : (info && info.pending ? "…" : d.unknown_cpu);
+    var gpu = info && info.gpu ? info.gpu : (info && info.pending ? "…" : d.unknown_gpu);
+    var gpuSub = "";
+    if (info && Number(info.gpu_shared_gb) > 0 && !info.unified) {
+      gpuSub = fill(d.gpu_shared, { n: gbText(info.gpu_shared_gb) });
+    }
+    var ram = ramParts();
+    var os = osParts();
     var html =
-      fact(d.cpu, cpu) +
-      fact(d.threads, threadsValue()) +
-      fact(d.ram, ram) +
-      fact(d.os, os) +
-      fact(d.gpu, gpu);
+      fact(d.cpu, cpu, "", cpu) +
+      fact(d.threads, threadsValue(), "", threadsValue()) +
+      fact(d.ram, ram.main, ram.sub, ram.tip, ram.extra) +
+      fact(d.os, os.main, os.sub, os.tip);
+    if (info && (info.disk_model || info.disk_type)) {
+      var kind = diskKind(info.disk_type);
+      var diskMain = info.disk_model || kind;
+      var diskSub = info.disk_model && kind ? kind : "";
+      html += fact(d.disk_hw, diskMain, diskSub, [diskMain, diskSub].filter(Boolean).join(" · "));
+    }
+    html += fact(d.gpu, gpu, gpuSub, [gpu, gpuSub].filter(Boolean).join(" · "));
     var freq = freqValue();
-    if (freq) html += fact(d.mhz, freq);
+    if (freq) html += fact(d.mhz, freq, "", freq);
     el("specs").innerHTML = html;
+    var more = el("ram-more");
+    if (more) more.addEventListener("click", onMemory);
     var note = el("vm-note");
     if (info && info.is_vm) {
       note.hidden = false;
@@ -250,8 +372,30 @@
     }
   }
 
-  function fact(k, v) {
-    return '<div class="fact"><span class="k">' + escapeHTML(k) + '</span><span class="v">' + escapeHTML(v) + "</span></div>";
+  function fact(k, main, sub, tip, extra) {
+    var v = '<span class="v1">' + escapeHTML(main || "") + "</span>";
+    if (sub) v += '<span class="v2">' + escapeHTML(sub) + "</span>";
+    if (extra) v += extra;
+    var title = tip ? ' title="' + escapeHTML(tip) + '"' : "";
+    return '<div class="fact"><span class="k">' + escapeHTML(k) + '</span><span class="v"' + title + ">" + v + "</span></div>";
+  }
+
+  function onMemory() {
+    if (readingMem) return;
+    if (!window.go || !window.go.main || !window.go.main.App || !window.go.main.App.ReadMemory) return;
+    readingMem = true;
+    render();
+    window.go.main.App.ReadMemory().then(function (view) {
+      readingMem = false;
+      if (view) {
+        hwEpoch++;
+        info = view;
+      }
+      render();
+    }).catch(function () {
+      readingMem = false;
+      render();
+    });
   }
 
   function renderSteps() {
@@ -627,6 +771,13 @@
         render();
       });
       window.runtime.EventsOn("result", onResult);
+      window.runtime.EventsOn("system", function (view) {
+        if (!view) return;
+        hwEpoch++;
+        info = view;
+        if (state === "loading") state = "idle";
+        render();
+      });
       window.runtime.EventsOn("bench-error", function (payload) {
         state = "fail";
         sending = false;
@@ -636,10 +787,11 @@
         render();
       });
     }
+    var epoch = hwEpoch;
     var sys = window.go.main.App.System();
     var prefs = window.go.main.App.Prefs ? window.go.main.App.Prefs() : Promise.resolve(null);
     Promise.all([sys, prefs]).then(function (pair) {
-      info = pair[0];
+      if (hwEpoch === epoch) info = pair[0];
       if (pair[1] && pair[1].skip_submit) skip = true;
       state = "idle";
       render();

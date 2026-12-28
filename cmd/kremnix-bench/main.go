@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"runtime"
@@ -21,7 +22,7 @@ import (
 
 // version is the app_version sent to the server. Release builds may
 // override it with -X main.version=...
-var version = "0.3.0"
+var version = "0.4.0"
 
 func main() {
 	args := os.Args[1:]
@@ -105,8 +106,16 @@ func execute(lang i18n.Lang, apiURL string, dry bool, in *bufio.Reader, stdin io
 	fmt.Fprintln(stdout, i18n.F(lang, "label_cpu", cpu))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_threads", info.Threads))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_ram", info.RAMGB))
-	fmt.Fprintln(stdout, i18n.F(lang, "label_os", info.OS, info.Arch))
+	printMemory(lang, info, stdout)
+	osName, osTail := osLabel(lang, info)
+	fmt.Fprintln(stdout, i18n.F(lang, "label_os", osName, osTail))
 	fmt.Fprintln(stdout, i18n.F(lang, "label_gpu", gpu))
+	if info.GPUSharedGB > 0 && !info.Unified {
+		fmt.Fprintln(stdout, i18n.F(lang, "label_gpu_mem", info.GPUSharedGB))
+	}
+	if info.DiskModel != "" || info.DiskType != "" {
+		fmt.Fprintln(stdout, i18n.F(lang, "label_disk", diskLabel(info)))
+	}
 	if info.OnBattery {
 		fmt.Fprintln(stdout, i18n.T(lang, "on_battery"))
 	}
@@ -300,6 +309,62 @@ func printServer(lang i18n.Lang, res *submit.ServerResult, stdout io.Writer) {
 	if link, ok := submit.ShareURL(res.UUID); ok {
 		fmt.Fprintln(stdout, i18n.F(lang, "share", link))
 	}
+}
+
+func osLabel(lang i18n.Lang, info sysinfo.Info) (string, string) {
+	name := info.OS
+	if info.OSName != "" {
+		name = info.OSName
+	}
+	var tail []string
+	if info.Kernel != "" {
+		tail = append(tail, i18n.F(lang, "kernel", info.Kernel))
+	} else if info.OSVersion != "" {
+		tail = append(tail, info.OSVersion)
+	}
+	if info.Arch != "" {
+		tail = append(tail, info.Arch)
+	}
+	return name, strings.Join(tail, " ")
+}
+
+func printMemory(lang i18n.Lang, info sysinfo.Info, stdout io.Writer) {
+	line := sysinfo.FormatModules(info.RAMModules, i18n.T(lang, "unit_gb"))
+	if info.Unified {
+		shared := i18n.T(lang, "unified_mem")
+		if line != "" {
+			line += ", " + shared
+		} else if info.RAMType != "" {
+			line = info.RAMType + ", " + shared
+		} else {
+			line = shared
+		}
+	}
+	if line != "" {
+		fmt.Fprintln(stdout, i18n.F(lang, "label_ram_mods", line))
+	}
+	if info.InstalledGB > 0 && math.Abs(info.InstalledGB-float64(info.RAMGB)) >= 0.75 {
+		fmt.Fprintln(stdout, i18n.F(lang, "ram_split", info.InstalledGB, info.RAMGB))
+	}
+}
+
+func diskLabel(info sysinfo.Info) string {
+	kind := ""
+	switch info.DiskType {
+	case "nvme":
+		kind = "NVMe"
+	case "sata_ssd":
+		kind = "SATA SSD"
+	case "hdd":
+		kind = "HDD"
+	}
+	if info.DiskModel == "" {
+		return kind
+	}
+	if kind == "" {
+		return info.DiskModel
+	}
+	return info.DiskModel + " (" + kind + ")"
 }
 
 func validAPI(s string) bool {

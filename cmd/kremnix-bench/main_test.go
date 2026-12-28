@@ -15,7 +15,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if code := run([]string{"-version"}, strings.NewReader(""), &out, io.Discard); code != 0 {
 		t.Fatal(code)
 	}
-	if !strings.Contains(out.String(), "kremnix-bench 0.3.0") {
+	if !strings.Contains(out.String(), "kremnix-bench 0.4.0") {
 		t.Fatal(out.String())
 	}
 
@@ -65,7 +65,7 @@ func TestCLIFlagAccepted(t *testing.T) {
 	if code := run([]string{"--cli", "-version"}, strings.NewReader(""), &out, io.Discard); code != 0 {
 		t.Fatal(code, out.String())
 	}
-	if !strings.Contains(out.String(), "0.3.0") {
+	if !strings.Contains(out.String(), "0.4.0") {
 		t.Fatal(out.String())
 	}
 }

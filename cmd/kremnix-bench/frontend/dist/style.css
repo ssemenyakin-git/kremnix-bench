@@ -140,7 +140,7 @@ h2 {
   grid-template-columns: 88px minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
-  padding: 5px 0;
+  padding: 3px 0;
   border-top: 1px solid var(--line);
 }
 
@@ -152,15 +152,47 @@ h2 {
 }
 
 .fact .v {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.25;
   overflow: hidden;
+  display: block;
+}
+
+.fact .v1 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+
+.fact .v2 {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ram-more {
+  display: inline;
+  margin: 1px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--copper-2);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ram-more:disabled { opacity: 0.6; cursor: default; }
 
 .vm {
   margin: auto 0 0;

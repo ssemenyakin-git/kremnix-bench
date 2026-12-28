@@ -71,31 +71,67 @@ type App struct {
 	running    bool
 	sending    bool
 	ready      bool
+	readyCh    chan struct{}
+	fastReady  bool
+	fast       sysinfo.Info
 	prefsReady bool
 	prefs      config.File
 	info       sysinfo.Info
+	memHW      sysinfo.Hardware
+	memOK      bool
 	res        *bench.Result
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.readyCh = make(chan struct{})
+	go func() {
+		defer close(a.readyCh)
+		info := sysinfo.CollectFast()
+		func() {
+			defer func() { recover() }()
+			info = sysinfo.Collect()
+		}()
+		a.mu.Lock()
+		if a.memOK {
+			info.Apply(a.memHW)
+		}
+		a.info = info
+		a.ready = true
+		view := systemView(a.info)
+		a.mu.Unlock()
+		runtime.EventsEmit(ctx, "system", view)
+	}()
 }
 
 // SystemView is the machine card shown before the run.
 type SystemView struct {
-	CPU       string   `json:"cpu"`
-	Threads   int      `json:"threads"`
-	RAMGB     int      `json:"ram_gb"`
-	OS        string   `json:"os"`
-	Arch      string   `json:"arch"`
-	GPU       string   `json:"gpu"`
-	GPUs      []string `json:"gpus"`
-	OnBattery bool     `json:"on_battery"`
-	IsVM      bool     `json:"is_vm"`
-	PCores    int      `json:"p_cores"`
-	ECores    int      `json:"e_cores"`
-	MaxMHz    int      `json:"max_mhz"`
-	Version   string   `json:"version"`
+	CPU         string              `json:"cpu"`
+	Threads     int                 `json:"threads"`
+	RAMGB       int                 `json:"ram_gb"`
+	OS          string              `json:"os"`
+	Arch        string              `json:"arch"`
+	GPU         string              `json:"gpu"`
+	GPUs        []string            `json:"gpus"`
+	OnBattery   bool                `json:"on_battery"`
+	IsVM        bool                `json:"is_vm"`
+	PCores      int                 `json:"p_cores"`
+	ECores      int                 `json:"e_cores"`
+	MaxMHz      int                 `json:"max_mhz"`
+	OSName      string              `json:"os_name"`
+	OSVersion   string              `json:"os_version"`
+	Kernel      string              `json:"kernel"`
+	RAMModules  []sysinfo.RAMModule `json:"ram_modules"`
+	RAMType     string              `json:"ram_type"`
+	RAMMHz      int                 `json:"ram_mhz"`
+	GPUSharedGB float64             `json:"gpu_shared_gb"`
+	DiskModel   string              `json:"disk_model"`
+	DiskType    string              `json:"disk_type"`
+	Unified     bool                `json:"unified"`
+	MemoryMore  bool                `json:"memory_more"`
+	InstalledGB float64             `json:"installed_gb"`
+	Pending     bool                `json:"pending"`
+	Version     string              `json:"version"`
 }
 
 // PrefsView is the checkbox the window remembers between launches.
@@ -107,29 +143,86 @@ type PrefsView struct {
 func (a *App) System() SystemView {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.ready {
-		a.info = sysinfo.Collect()
-		a.ready = true
+	if a.ready {
+		return systemView(a.info)
 	}
-	return systemView(a.info)
+	if !a.fastReady {
+		a.fast = sysinfo.CollectFast()
+		a.fastReady = true
+	}
+	view := systemView(a.fast)
+	view.Pending = true
+	return view
+}
+
+// ReadMemory asks Linux for DIMM details. It may show a password prompt
+// and does not run as part of the benchmark.
+func (a *App) ReadMemory() SystemView {
+	hw, ok := sysinfo.RefreshMemory()
+	a.mu.Lock()
+	if ok {
+		a.memHW = hw
+		a.memOK = true
+		if a.ready {
+			a.info.Apply(hw)
+		}
+	}
+	ready := a.ready
+	a.mu.Unlock()
+	if !ready && a.readyCh != nil {
+		select {
+		case <-a.readyCh:
+		case <-time.After(15 * time.Second):
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.ready {
+		return systemView(a.info)
+	}
+	if a.fastReady {
+		view := systemView(a.fast)
+		view.Pending = true
+		return view
+	}
+	return systemView(sysinfo.CollectFast())
 }
 
 func systemView(info sysinfo.Info) SystemView {
 	return SystemView{
-		CPU:       info.CPUBrand,
-		Threads:   info.Threads,
-		RAMGB:     info.RAMGB,
-		OS:        info.OS,
-		Arch:      info.Arch,
-		GPU:       info.GPU,
-		GPUs:      info.GPUs,
-		OnBattery: info.OnBattery,
-		IsVM:      info.IsVM,
-		PCores:    info.PCores,
-		ECores:    info.ECores,
-		MaxMHz:    info.MaxMHz,
-		Version:   version,
+		CPU:         info.CPUBrand,
+		Threads:     info.Threads,
+		RAMGB:       info.RAMGB,
+		OS:          info.OS,
+		Arch:        info.Arch,
+		GPU:         info.GPU,
+		GPUs:        info.GPUs,
+		OnBattery:   info.OnBattery,
+		IsVM:        info.IsVM,
+		PCores:      info.PCores,
+		ECores:      info.ECores,
+		MaxMHz:      info.MaxMHz,
+		OSName:      info.OSName,
+		OSVersion:   info.OSVersion,
+		Kernel:      info.Kernel,
+		RAMModules:  modulesOrEmpty(info.RAMModules),
+		RAMType:     info.RAMType,
+		RAMMHz:      info.RAMMHz,
+		GPUSharedGB: info.GPUSharedGB,
+		DiskModel:   info.DiskModel,
+		DiskType:    info.DiskType,
+		Unified:     info.Unified,
+		MemoryMore:  info.MemoryMore,
+		InstalledGB: info.InstalledGB,
+		Version:     version,
 	}
+}
+
+func modulesOrEmpty(mods []sysinfo.RAMModule) []sysinfo.RAMModule {
+	if mods == nil {
+		return []sysinfo.RAMModule{}
+	}
+	return mods
 }
 
 // Prefs returns the saved "don't send" choice. The default is to send.
@@ -186,13 +279,18 @@ func (a *App) RunBench() error {
 	if a.running {
 		return errors.New("running")
 	}
-	if !a.ready {
-		a.info = sysinfo.Collect()
-		a.ready = true
+	var info sysinfo.Info
+	if a.ready {
+		info = a.info
+	} else {
+		if !a.fastReady {
+			a.fast = sysinfo.CollectFast()
+			a.fastReady = true
+		}
+		info = a.fast
 	}
 	a.running = true
 	a.res = nil
-	info := a.info
 	ctx := a.ctx
 	go a.measure(ctx, info)
 	return nil
@@ -289,8 +387,24 @@ func (a *App) Submit(lang string) SubmitView {
 		return SubmitView{Message: i18n.T(l, "bench_fail")}
 	}
 	res := *a.res
-	info := a.info
+	ch := a.readyCh
 	a.sending = true
+	a.mu.Unlock()
+	if ch != nil {
+		select {
+		case <-ch:
+		default:
+			select {
+			case <-ch:
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}
+	a.mu.Lock()
+	info := a.fast
+	if a.ready {
+		info = a.info
+	}
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
