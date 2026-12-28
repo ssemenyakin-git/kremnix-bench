@@ -1,6 +1,6 @@
 # Kremnix Bench
 
-Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.4.0`, версия теста `1`. Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
+Настольное приложение для [kremnix.com](https://kremnix.com). Версия программы `0.4.0`, версия теста `1`. Распространяется под лицензией [MIT](LICENSE). Окно на Wails: тёмный интерфейс, русский язык по умолчанию, переключатель EN. Консоль для скриптов остаётся: флаг `--cli`. Подписи нет.
 
 Окно по умолчанию 1100×700 (минимум 960×640) и не прокручивается. Слева — «Компьютер»: процессор, потоки и ядра, память (модули, тип и частота, если их удалось прочитать), система с версией, диск, видеокарты и частота. Справа — текст перед стартом, ход теста или результат плитками. Кнопка «Старт» закреплена внизу. На Linux, если модули памяти без прав администратора не читаются, под строкой памяти есть «Подробнее о памяти»: кнопка вызывает `pkexec dmidecode -t 17` и не мешает тесту.
 
@@ -10,21 +10,24 @@
 
 ## Скачать
 
-Нужен успешный запуск workflow **Build** в GitHub Actions (он стартует на push в `main` и на pull request).
+Готовые сборки: **[kremnix.com/download](https://kremnix.com/download)** и [последний релиз на GitHub](https://github.com/ssemenyakin-git/kremnix-bench/releases/latest). Имена файлов не меняются между версиями, например `…/releases/latest/download/KremnixBench-windows-amd64.zip`.
 
-1. Откройте вкладку **Actions**.
-2. Выберите последний зелёный запуск **Build**.
-3. Откройте **Summary**.
-4. Внизу страницы блок **Artifacts**.
-
-Имена архивов:
-
-| Артефакт | Что внутри |
+| Файл | Что внутри |
 |---|---|
-| `KremnixBench-windows-amd64` | `KremnixBench-windows-amd64.exe` |
-| `KremnixBench-linux-amd64` | бинарник для Linux amd64 |
-| `KremnixBench-macos-arm64` | zip с `Kremnix Bench.app` (Apple Silicon) |
-| `KremnixBench-macos-amd64` | zip с `Kremnix Bench.app` (Intel) |
+| `KremnixBench-windows-amd64.zip` | `KremnixBench-windows-amd64.exe` |
+| `KremnixBench-linux-amd64.tar.gz` | бинарник для Linux amd64 |
+| `KremnixBench-macos-arm64.zip` | `Kremnix Bench.app` (Apple Silicon) |
+| `KremnixBench-macos-amd64.zip` | `Kremnix Bench.app` (Intel) |
+
+В каждом релизе есть `SHA256SUMS.txt` с контрольными суммами.
+
+### Публикация релиза
+
+```bash
+git tag v0.4.0 && git push origin v0.4.0
+```
+
+Workflow **Release** (тег `v*`) соберёт все платформы и опубликует GitHub Release. Повторно — **Actions → Release → Run workflow** с нужным тегом.
 
 ### Windows
 
@@ -157,4 +160,4 @@ wails build -clean -trimpath -s -skipbindings -m -nosyncgomod -tags webkit2_41 -
 
 Сборка без тега `gui` (`go build ./cmd/kremnix-bench`) не содержит окна. Для неё есть `--cli`.
 
-GitHub Actions гоняет тесты и на отдельных машинах собирает окно: `windows-latest` → exe, `macos-latest` → zip с `.app` для arm64 и amd64, `ubuntu-latest` → linux amd64. Подписи нет. Артефакты лежат в Summary, как описано выше.
+GitHub Actions: workflow **Build** на pull request и `main`; релизные бинарники публикует **Release** по тегу `v*` (см. «Скачать»).
